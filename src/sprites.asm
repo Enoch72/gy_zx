@@ -1,0 +1,523 @@
+; =====================================================================
+; sprites.asm - Copia di sprite gia' spostati e pulizia di cio' che resta scoperto
+;
+; copy<larghezza>x<righe><d|u>: HL = immagine, DE = indirizzo della prima riga
+;   d = verso il basso, u = verso l'alto (navicelle ribaltate). Clobber: A, BC, DE, HL
+; Le righe sono srotolate a blocchi di 8, quante ne ha una cella: si entra nel blocco al punto
+; che ne lascia il numero giusto. Una riga da 3 byte costa 56 T, da 2 costa 40.
+; =====================================================================
+ROWS3 macro step
+        rept 8
+        ldi
+        ldi
+        ldi
+        ld  e, a                ; A = byte basso della riga
+        step d
+        endm
+        ret
+        endm
+
+ROWS2 macro step
+        rept 8
+        ldi
+        ldi
+        ld  e, a
+        step d
+        endm
+        ret
+        endm
+
+; Cella sotto o sopra: A ed E = byte basso, D = byte alto
+CELL_DOWN macro
+        local same
+        add a, 32
+        ld  e, a
+        jr  c, same
+        ld  c, a
+        ld  a, d
+        sub 8
+        ld  d, a
+        ld  a, c
+same:
+        endm
+
+CELL_UP macro
+        local same
+        sub 32
+        ld  e, a
+        jr  c, same
+        ld  c, a
+        ld  a, d
+        add a, 8
+        ld  d, a
+        ld  a, c
+same:
+        endm
+
+; A = posto della prima riga nella cella, contato nel verso di disegno
+FIRST_DOWN macro
+        ld  a, d
+        and 7
+        endm
+
+FIRST_UP macro
+        ld  a, d
+        cpl
+        and 7
+        endm
+
+COPY15 macro first, cell, block
+        local aligned, one, three
+        first
+        jr  z, aligned
+        add a, a
+        add a, a
+        add a, a
+        add a, low block
+        ld  (one+1), a          ; 8 - A righe
+        ld  c, a
+        ld  a, low (2 * (low block) + 72)
+        sub c
+        ld  (three+1), a        ; A - 1 righe
+        ld  a, e
+one:    call block
+        cell
+        call block
+        cell
+three:  jp  block
+aligned:
+        ld  a, e
+        call block
+        cell
+        jp  block + 8
+        endm
+
+COPY11 macro first, cell, block
+        local long, one, two, lone, three
+        first
+        cp  6
+        jr  nc, long
+        add a, a
+        add a, a
+        add a, a
+        add a, low block
+        ld  (one+1), a          ; 8 - A righe
+        ld  c, a
+        ld  a, low (2 * (low block) + 40)
+        sub c
+        ld  (two+1), a          ; 3 + A righe
+        ld  a, e
+one:    call block
+        cell
+two:    jp  block
+long:   add a, a
+        add a, a
+        add a, a
+        add a, low block
+        ld  (lone+1), a
+        ld  c, a
+        ld  a, low (2 * (low block) + 104)
+        sub c
+        ld  (three+1), a        ; A - 5 righe
+        ld  a, e
+lone:   call block
+        cell
+        call block
+        cell
+three:  jp  block
+        endm
+
+COPY7 macro first, cell, block
+        local whole, one, two
+        first
+        cp  2
+        jr  c, whole
+        ld  c, a
+        add a, a
+        add a, c
+        add a, a
+        add a, low block
+        ld  (one+1), a          ; 8 - A righe
+        ld  c, a
+        ld  a, low (2 * (low block) + 54)
+        sub c
+        ld  (two+1), a          ; A - 1 righe
+        ld  a, e
+one:    call block
+        cell
+two:    jp  block
+whole:  ld  a, e
+        jp  block + 6
+        endm
+
+copy3x15d:      COPY15 FIRST_DOWN, CELL_DOWN, rows3d
+copy3x15u:      COPY15 FIRST_UP, CELL_UP, rows3u
+copy3x11d:      COPY11 FIRST_DOWN, CELL_DOWN, rows3d
+copy3x11u:      COPY11 FIRST_UP, CELL_UP, rows3u
+copy2x7d:       COPY7 FIRST_DOWN, CELL_DOWN, rows2d
+copy2x7u:       COPY7 FIRST_UP, CELL_UP, rows2u
+
+; =====================================================================
+; PLACE: porta lo sprite del record IX nella nuova posizione
+; Input: HL = immagine, B = colonna, C = riga in alto, (pl_flip) <> 0 = disegna dal basso
+; Copia la nuova immagine, poi azzera le righe e le colonne della vecchia rimaste fuori.
+; Colora le celle solo se sono cambiate.
+; =====================================================================
+PLACE macro sz, rows, w, copyd, copyu
+        local near, far, fresh, dyok, dcok, up, dorows, cols, left, docols, paint, store, flip, draw
+        ld  a, (ix+EN_OSIZE)
+        cp  sz
+        jr  nz, far
+        ld  a, c
+        sub (ix+EN_OY)
+        jr  nc, dyok
+        neg
+dyok:   cp  rows
+        jr  nc, far
+        ld  a, b
+        sub (ix+EN_OCOL)
+        jr  nc, dcok
+        neg
+dcok:   cp  w
+        jr  c, near
+far:    push hl
+        push bc
+        call clear_old
+        pop bc
+        pop hl
+        call draw
+        jr  paint
+
+near:   call draw
+        ld  a, c
+        sub (ix+EN_OY)
+        jr  z, cols
+        ld  e, (ix+EN_OY)
+        jr  nc, dorows          ; scesa: restano scoperte le righe in alto
+        neg
+        ld  d, a
+        ld  a, e                ; salita: quelle in basso
+        add a, rows
+        sub d
+        ld  e, a
+        ld  a, d
+dorows: call clear_rows + (3 - w) * (clear_rows2 - clear_rows)
+cols:   ld  a, b
+        sub (ix+EN_OCOL)
+        ld  e, (ix+EN_OCOL)
+        jr  z, fresh
+        jr  nc, docols
+        neg
+        ld  d, a
+        ld  a, e
+        add a, w
+        sub d
+        ld  e, a
+        ld  a, d
+docols: ld  d, rows
+        call clear_cols
+        jr  paint
+fresh:  ld  a, c                ; stessa colonna: e stessa riga di celle?
+        xor (ix+EN_OY)
+        and $F8
+        jr  z, store
+
+paint:  ld  a, c
+        and $F8
+        ld  l, a
+        ld  h, $58 / 4
+        add hl, hl
+        add hl, hl
+        ld  a, l
+        or  b
+        ld  l, a
+        ld  de, 33 - w
+        ld  a, (ix+EN_ATTR)
+        rept w
+        rept w - 1
+        ld  (hl), a
+        inc l
+        endm
+        ld  (hl), a
+        add hl, de
+        endm
+
+store:  ld  (ix+EN_OSIZE), sz
+        ld  (ix+EN_OCOL), b
+        ld  (ix+EN_OY), c
+        ret
+
+draw:   push bc
+        ex  de, hl
+        ld  h, high Y_LO
+        ld  a, (pl_flip)
+        or  a
+        jr  nz, flip
+        ld  l, c
+        ld  a, (hl)
+        or  b
+        inc h
+        ld  h, (hl)
+        ld  l, a
+        ex  de, hl
+        call copyd
+        pop bc
+        ret
+flip:   ld  a, c
+        add a, rows - 1
+        ld  l, a
+        ld  a, (hl)
+        or  b
+        inc h
+        ld  h, (hl)
+        ld  l, a
+        ex  de, hl
+        call copyu
+        pop bc
+        ret
+        endm
+
+place_small:    PLACE 0, 7, 2, copy2x7d, copy2x7u
+place_mid:      PLACE 1, 11, 3, copy3x11d, copy3x11u
+place_big:
+        ld  a, c
+        cp  CLIP_Y
+        jp  nc, place_clip
+        ld  a, (ix+EN_OY)       ; anche se e' appena rientrata del tutto
+        cp  CLIP_Y
+        jr  c, place_big_in
+        ld  a, (ix+EN_OSIZE)
+        cp  2
+        jp  z, place_clip
+place_big_in:
+        PLACE 2, 15, 3, copy3x15d, copy3x15u
+
+; A righe da azzerare, da E in giu', alla colonna EN_OCOL. Conserva BC
+clear_rows:
+        push bc
+        ld  b, a
+        call clr_addr
+cr3_loop:
+        ld  (hl), 0
+        inc l
+        ld  (hl), 0
+        inc l
+        ld  (hl), 0
+        dec l
+        dec l
+        inc h
+        ld  a, h
+        and 7
+        call z, clr_cell
+        djnz cr3_loop
+        pop bc
+        ret
+clear_rows2:
+        push bc
+        ld  b, a
+        call clr_addr
+cr2_loop:
+        ld  (hl), 0
+        inc l
+        ld  (hl), 0
+        dec l
+        inc h
+        ld  a, h
+        and 7
+        call z, clr_cell
+        djnz cr2_loop
+        pop bc
+        ret
+
+; HL = indirizzo di riga E, colonna EN_OCOL
+clr_addr:
+        ld  l, e
+        ld  h, high Y_LO
+        ld  a, (hl)
+        or  (ix+EN_OCOL)
+        inc h
+        ld  h, (hl)
+        ld  l, a
+        ret
+
+clr_cell:
+        ld  a, l
+        add a, 32
+        ld  l, a
+        ret c
+        ld  a, h
+        sub 8
+        ld  h, a
+        ret
+
+; A colonne da azzerare da E, D righe da EN_OY. Conserva BC
+clear_cols:
+        push bc
+        ld  c, a
+        ld  b, d
+cc_next:
+        push bc
+        ld  l, (ix+EN_OY)
+        ld  h, high Y_LO
+        ld  a, (hl)
+        or  e
+        inc h
+        ld  h, (hl)
+        ld  l, a
+cc_loop:
+        ld  (hl), 0
+        inc h
+        ld  a, h
+        and 7
+        call z, clr_cell
+        djnz cc_loop
+        pop bc
+        inc e
+        dec c
+        jr  nz, cc_next
+        pop bc
+        ret
+
+; Toglie del tutto l'immagine del record IX. Clobber: A, BC, DE, HL
+clear_old:
+        ld  a, (ix+EN_OSIZE)
+        ld  (ix+EN_OSIZE), $FF
+        cp  3
+        jr  z, erase_dot
+        ret nc
+        ld  e, (ix+EN_OY)
+        or  a
+        ld  b, 7
+        jr  nz, co_wide
+        ld  a, b
+        jp  clear_rows2
+co_wide:
+        ld  d, a
+        ld  a, e
+        cp  CLIP_Y
+        ld  c, CLIP_Y + 38      ; nessuna riga in comune con questa
+        jp  nc, clear_clip
+        ld  a, d
+        add a, a
+        add a, a
+        add a, 7
+        jp  clear_rows
+
+; Puntino a riposo: EN_OCOL, EN_OY = indirizzo, EN_DMASK = maschera
+erase_dot:
+        ld  l, (ix+EN_OCOL)
+        ld  h, (ix+EN_OY)
+        ld  a, (ix+EN_DMASK)
+        cpl
+        ld  c, a
+        and (hl)
+        ld  (hl), a
+        inc h
+        ld  a, (hl)
+        and c
+        ld  (hl), a
+        ret
+
+pl_flip:        db 0
+
+; --- HUD pianeta e warp spostati qui nel gap prima dell'allineamento a $9000 ---
+show_planet:
+        ld  a, (planet)
+        add a, a
+        add a, a
+        ld  e, a
+        ld  d, 0
+        ld  hl, pl_short
+        add hl, de
+        ld  de, $401C           ; riga 0, col 28
+        ld  b, 4
+sp_ch:  ld  a, (hl)
+        push hl
+        push bc
+        call print_char
+        pop bc
+        pop hl
+        inc hl
+        djnz sp_ch
+        ld  hl, txt_wrp
+        ld  de, $403C           ; riga 1, col 28
+        call print
+        ld  a, (warps_left)
+        add a, '0'
+        call print_char
+paint_planet_attr:
+        call get_pl_attr
+        ld  bc, $1C00           ; col 28, riga 0
+        ld  de, $0401
+        call set_attr_rect
+        ld  hl, $585A           ; col 26..31, riga 2: score 6 cifre giallo brillante
+        ld  bc, $0646
+        call ppa_fill
+        ld  l, $00              ; col 0..2, riga 0: LEV ciano
+        ld  bc, $0345
+        call ppa_fill
+        jp  hec_2
+ppa_fill:
+        ld  (hl), c
+        inc l
+        djnz ppa_fill
+        ret
+
+; --- Banner "X WARPS TO <PIANETA>" centrato alla riga 11 ---
+show_warp_banner:
+        ld  a, (warps_left)
+        dec a
+        ld  a, 10               ; "X WARP TO "
+        jr  z, swb_len
+        inc a                   ; "X WARPS TO "
+swb_len:
+        push af
+        ld  a, (planet)
+        call pl_name_len
+        pop af
+        add a, c
+        ld  c, a
+        ld  a, 32
+        sub c
+        srl a
+        ld  b, a                ; B = colonna di partenza
+        ld  c, 11               ; riga 11
+        push bc
+        call char_vram
+        ld  a, (warps_left)
+        add a, '0'
+        push af
+        call print_char
+        pop af
+        cp  '1'
+        ld  hl, txt_warp1
+        jr  z, swb_p
+        ld  hl, txt_warps
+swb_p:  call print
+        pop bc
+        ld  a, e
+        and 31
+        ld  d, a
+        ld  e, c
+        sub b
+        push de
+        ld  d, a
+        ld  e, 1
+        ld  a, $45              ; ciano brillante ("X WARPS TO ") + nome pianeta colorato
+        call set_attr_rect
+        pop bc
+        ld  a, (planet)
+        jp  print_pl_name
+
+clear_warp_banner:
+        ld  b, 0
+        ld  c, 88
+        ld  d, 32
+        ld  e, 8
+        jp  clear_box
+
+        ds ($100 - ($ and $FF)) and $FF
+rows3d:         ROWS3 inc       ; 65 byte
+rows3u:         ROWS3 dec
+rows2d:         ROWS2 inc       ; 49 byte
+rows2u:         ROWS2 dec       ; in tutto 228: una pagina
