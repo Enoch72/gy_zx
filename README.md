@@ -25,7 +25,7 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 - **Chance Stage** after each planet with progressive bonus counter and `PERFECT!` reward (16/16)
 - **Title screen dual logo** (`GYZX` composed from `G`+`Y` + custom `ZX` patch, or full 160×24 `GYRUSS` via the `L` key)
 - **Destination mini-planet** shown at screen center when 1 warp remains
-- **Continuous HUD score refresh** (1 scanline/frame) and **1UP** extra life every 10,000 points
+- **Continuous HUD score refresh** (1 scanline/frame) and **1UP** extra life every 30,000 points
 - **Optional starfield toggle** (`S` key) that skips background star processing completely while keeping explosion sparks active
 
 | | |

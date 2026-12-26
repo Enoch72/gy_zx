@@ -484,11 +484,13 @@ as_newhi:
         ld  bc, 4
         ldir
 as_done:
-        ; Vita extra 1UP ogni 10.000 pt (cifra score_digits[1] cambiata, max 5 vite)
+        ; Vita extra 1UP ogni 30.000 pt (ogni +3 su score_digits[1], max 4 vite)
         ld  a, (score_digits + 1)
         ld  hl, last_10k
-        cp  (hl)
-        jr  z, as_no1up
+        sub (hl)
+        cp  3
+        jr  c, as_no1up
+        add a, (hl)
         ld  (hl), a
         ld  hl, lives
         ld  a, (hl)
