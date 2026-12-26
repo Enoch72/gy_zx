@@ -25,7 +25,6 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 - **Chance Stage** after each planet with progressive bonus counter and `PERFECT!` reward (16/16)
 - **Title screen dual logo** (`GYZX` composed from `G`+`Y` + custom `ZX` patch, or full 160×24 `GYRUSS` via the `L` key)
 - **Destination mini-planet** shown at screen center when 1 warp remains
-- **AY-3-8912 soundtrack** (J. S. Bach's *Toccata in D minor*, BWV 565) with continuous playback across warps, fade-out on planet arrival, −6 dB music level, and dedicated SFX (shots, hits, explosions, clink, warp, level-up, planet fanfare, 1UP, barrier buzz)
 - **Continuous HUD score refresh** (1 scanline/frame) and **1UP** extra life every 10,000 points
 - **Optional starfield toggle** (`S` key) that skips background star processing completely while keeping explosion sparks active
 
@@ -39,8 +38,7 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 ## How to play
 
 1. Open `build/zx_gyryss.tap` in a ZX Spectrum emulator such as [Fuse](https://fuse-emulator.sourceforge.net/): the game starts automatically.
-2. A **128K** (or AY-equipped 48K) model is recommended for music and sound effects; without an AY chip the game runs silently.
-3. Press `SPACE` on the title screen to start.
+2. Press `SPACE` on the title screen to start.
 
 ### Controls
 
@@ -80,13 +78,6 @@ docs/       technical notes and screenshots
 ```
 
 See **[docs/TECHNICAL.md](docs/TECHNICAL.md)** for the full memory map, rendering engine, flyby trajectory math, audio driver and architecture notes.
-
-## Music
-
-The background music adapts J. S. Bach's *Toccata in D minor*, BWV 565 (public domain) to the AY-3-8912 chip, derived from `tools/bwv565.mid` and the converter from [GeomZX](https://github.com/Enoch72/geom_zx).
-
-> [!NOTE]
-> The exact origin of the MIDI files in `tools/` (`bwv565.mid`, `bumblebee.mid`, `rondo_alla_turca.mid`, `gyruss_arcade.mid`) is unknown. If you authored any of these transcriptions, please open an issue to be credited or have the file removed.
 
 ## Acknowledgements
 
