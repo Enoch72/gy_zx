@@ -30,10 +30,10 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 
 | | |
 |:---:|:---:|
+| ![Title screen](docs/img/title.png) | ![In-game action](docs/img/action.png) |
+| Title screen | Gameplay |
 | ![Planet arrival flyby at Neptune](docs/img/flyby.png) | ![Solar map route animation](docs/img/solar_map.png) |
 | Planet arrival flyby | Solar map progression |
-| ![In-game action](docs/img/action.png) | ![Title screen](docs/img/title.png) |
-| In play | Title screen |
 
 ## How to play
 
