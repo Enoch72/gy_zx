@@ -18,17 +18,15 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 
 ## Features
 
-- **50 frames per second** target on a stock ZX Spectrum, with **no XOR** drawing: adaptive pixel-exact `OR`/`AND~` (`r < 28`) for overlapping `7×7` and `11×11` enemies, fast direct blit when separated (`r >= 28`), and direct `ldi` for `15×15`
-- **Solar system journey** across 6 planets (**Neptune → Uranus → Saturn → Jupiter → Mars → Earth**) with **64×64 multicolor ZX0-compressed planets** (80×64 Saturn), warp approach transition, animated **planet flyby** with fading exhaust particles, and a **1-pixel smooth scrolled solar map arrow**
-- **8 enemy ship types** (2 active per level, expanded from 295 B raw silhouettes during the warp transition) with up to 16 enemies in 4 squadrons, smooth spiral trajectories (`>= 16.8 px` outer separation, `SPAWN_GAP = 12`), warp-dependent center/outer entry mixes, and **pixel-smooth 25 Hz resting formation dots**
-- **7-frame counter-rotating satellites** (25 Hz interlaced outer orbs + hollow spiky core, frequent multiple spawns per level, powerup on center satellite only, animated/orbiting exit after 10 s), **indestructible asteroids**, and **electric barriers** with Cylon arc (full-width collision through `r = 84`, planet-scaled random timing locked at max frequency after Earth)
-- **2-layer interlaced explosions** (pixel-exact `OR`/`AND~` yellow/red particles with exact 8×8 cell overlap rejection and ×2 unrolled blitter)
+- **Smooth 50 fps gameplay** on a stock ZX Spectrum 48K / 128K
+- **Solar system journey** across 6 planets (**Neptune → Uranus → Saturn → Jupiter → Mars → Earth**) with colorful planetary artwork, warp approach transition, animated **planet flyby** with fading exhaust trails, and a smooth **solar map route** animation
+- **8 enemy ship types** (2 active per level) with up to 16 enemies in 4 squadrons, sweeping in from both outer space and the planet center with smooth curved trajectories
+- **Rotating satellites** (multiple spawns per level, central satellite grants double-shot powerup), **indestructible asteroids**, and **electric barriers** with sweeping arcs, escalating as you reach Earth and staying at peak intensity beyond
+- **Layered yellow/red explosions** and **destination mini-planet** visible at screen center on the final warp
 - **Chance Stage** after each planet with progressive bonus counter and `PERFECT!` reward (16/16)
-- **Live animated Game Over** (erases player ship, yellow `GAME OVER` banner while all on-screen entities keep animating)
-- **Single fused `GYZX` title logo** (ZX0-compressed) and **destination mini-planet** at screen center when 1 warp remains
-- **ZX0 runtime overlays** (`ov_flyby`, `ov_ui`) unpacked on demand into `SLOT0`
-- **Bright blue starfield** (10 stars, 5 updated/frame with same-cell fast-path, clipped around the score, optional `S` toggle)
-- **Continuous HUD score refresh** (1 scanline/frame, always yellow) and **1UP** extra life every 30,000 points
+- **Live animated Game Over** screen with all on-screen action continuing behind the banner
+- **Optional starfield toggle** (`S` key) for the bright blue background stars
+- **Continuous HUD score display** and **1UP** extra life every 30,000 points
 
 | | |
 |:---:|:---:|
