@@ -11,7 +11,7 @@
 
 ; --- Mappa della memoria ---
 RAW_SPR         equ $6000       ; navicelle grezze e traiettorie (contesa)
-SLOT0           equ $9A00       ; navicelle espanse del livello, primo tipo
+SLOT0           equ $9A20       ; navicelle espanse del livello, primo tipo (SLOT1 finisce esatto a $CE00)
 SLOT_STEP       equ $1A00       ; distanza del secondo tipo (6624 byte arrotondati a pagina)
 PTR_TAB         equ $CE00       ; indirizzi delle navicelle espanse: pagina bassa, pagina alta
 POLAR_TAB       equ $D000       ; raggio 42..83 * seno, 10.5 pagine ($D000-$DA7F)
@@ -20,6 +20,7 @@ STAR_DIR        equ $DD00       ; 64 direzioni x 4 byte, a pagina
 AY_TABLES       equ $DE00       ; strumenti (una pagina)
 AY_SONGS        equ $DF00       ; brani compressi, poi altro codice fin sotto lo stack
 Y_LO            equ $FC00       ; poi Y_HI, X_OFF, X_MASK: una pagina ciascuna
+X_OFF           equ $FE00
 STACK           equ $F8FF
 OBJ_SPR         equ $5C00       ; satellite e asteroide espansi (1000 byte, al posto del BASIC)
 
@@ -27,7 +28,7 @@ OBJ_SPR         equ $5C00       ; satellite e asteroide espansi (1000 byte, al p
 SQUADS          equ 4           ; squadriglie per livello
 SQUAD_N         equ 4           ; navicelle per squadriglia
 MAX_ENEMIES     equ SQUADS * SQUAD_N
-SPAWN_GAP       equ 9           ; frame fra due navicelle (serpentina serrata)
+SPAWN_GAP       equ 12          ; frame fra due navicelle (piu' separazione tra sprite)
 SQUAD_GAP       equ 30          ; frame fra due partenze
         if defined STRESS
 SQUADS_ENTER    equ 4           ; prova: tutte in volo
@@ -46,8 +47,7 @@ SHIP_R          equ 84          ; raggio dell'anello della nave
 DEAD_TIME       equ 110         ; frame fra l'esplosione e la nave nuova
 INV_TIME        equ 100         ; poi invulnerabile
 STARS_N         equ 12
-SPARKS_N        equ 24          ; 4 esplosioni insieme
-POINTS_N        equ STARS_N + SPARKS_N
+POINTS_N        equ STARS_N
 TYPES_N         equ 8           ; navicelle grezze disponibili
 RAW_LEN         equ 295         ; 5 pose x (7 + 22 + 30)
 EXP_STEPS       equ 54          ; 2 tipi x 3 dimensioni x 9 pose
@@ -80,12 +80,13 @@ start:
         call clear_attrs
         call expand_objects
         call points_init
-        ei
-        call title_screen
-        call new_game
-        xor a                   ; Toccata (indice 0)
+        xor a                   ; rileva chip AY al boot prima del titolo (musica parte muta)
         ld  (song), a
         call ay_init
+        ei
+        call ov_ui_load         ; decomprime title/gameover/solar_map in OV_UI ($A020)
+        call OV_UI              ; title_screen
+        call new_game
         call next_level
 
 main_loop:
@@ -121,10 +122,7 @@ ml_stay:
         call nz, next_level
         jr  main_loop
 main_over:
-        call game_over_screen
-        call ay_fade_out
-        call cls_and_stars
-        call title_screen
+        call main_over_ui       ; game_over + fade + cls + title (libera spazio prima di enemies)
         call new_game
         call ay_fade_in
         call next_level
@@ -156,16 +154,21 @@ nl_erase:
         ld  hl, warps_left
         dec (hl)
         jr  nz, nl_same_pl
-        ld  ix, ship_rec        ; arrivo al pianeta: toglie nave e spari
+        inc (hl)                ; resta 1 durante l'avvicinamento: minipianeta centrale visibile
+        call ov_load            ; decomprime overlay flyby + warp_approach in SLOT0 ($9A20)
+        call SLOT0              ; warp_approach: ~5.2 s, nave verso r=32, rotazione+sparo + whoosh
+        call clear_all_shots
+        xor a
+        ld  (warps_left), a
+        ld  ix, ship_rec        ; arrivo al pianeta: toglie nave
         call clear_old
         ld  a, $FF
         ld  (ship_old), a
-        call clear_all_shots
         call ay_sfx_planet
         ld  a, 10               ; +1000 pt arrivo al pianeta
         call add_score
         call ay_fade_out
-        call planet_arrival
+        call SLOT0 + 3          ; planet_arrival (gia' decompresso in SLOT0!)
         ld  a, (planet)
         inc a
         cp  6
@@ -175,12 +178,11 @@ nl_pl_ok:
         ld  (planet), a
         ld  a, 3
         ld  (warps_left), a
-        jr  nl_hud
 nl_same_pl:
-        ld  a, (level)
-        dec a
-        call nz, ay_sfx_warp
 nl_hud:
+        ld  a, (chance_mode)    ; whoosh su tutti i warp (compreso warp 3), no chance stage
+        or  a
+        call z, ay_sfx_warp
         call show_level
         ld  a, (level)          ; tipi 2n e 2n+1
         dec a
@@ -201,7 +203,6 @@ nl_warp:
         call ship_step
         call draw_ship
         call update_shots
-        call update_points      ; due mezzi giri: stelle a velocita' doppia
         call update_points
         pop bc
         push bc
@@ -285,7 +286,6 @@ nce_wt: push bc
         call ship_step
         call draw_ship
         call update_points
-        call update_points
         call show_fps
         pop bc
         djnz nce_wt
@@ -312,7 +312,7 @@ nce_wait:
         xor a
         ld  (chance_kills), a
         ld  (ui_busy), a
-        call sync_row11_guard
+        call nce_rst_mus        ; sync_row11_guard + reset musica a step 174 (muta)
         jp  nl_hud
 ; Colora vite verdi (H=$58)
 hec_3:  ld  l, $40              ; col 0..3, riga 2: vite verdi
@@ -340,11 +340,6 @@ sat_exit:       db 0            ; 1 = satelliti in fuga verso l'esterno (dopo 10
 sat_phase:      db 0            ; 0, 1, 2 ciclico (satelliti 100/010/001, sparo sat 1 on / 2 off)
 fade_dir:       db 0            ; 1 = fade out, 0 = fade in
 ship_turn:      db 0            ; +1 orario (Z), -1 antiorario (X), 0 ferma
-sparks_alive:   db 0            ; scintille attive (salta 12 slot vuoti se 0)
-sk_pend:        db 0            ; scintille ancora da emettere (2+2+2 su 3 frame)
-sk_px:          db 0
-sk_py:          db 0
-sk_pspd:        db 0
 score_digits:   ds 4            ; punteggio decimale (x100 pt: 0000..9999)
 hi_digits:      ds 4            ; record HI
 hud_row:        db 0            ; riga 0..6 corrente
@@ -512,6 +507,7 @@ pss_is_r        equ $5B6F
 pa_stars_step   equ $5B75
 sma_active      equ $5B60 + (sma_active_src - pa_segs_src)
 pa_st_clip_sma  equ $5B60 + (pa_st_clip_src - pa_segs_src)
+ue_attr_box     equ $5B60 + (ue_attr_box_src - pa_segs_src)
 
 ; solar_map_anim spostata in presentation.asm (RAM permanente)
         end start

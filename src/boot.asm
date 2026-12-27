@@ -136,4 +136,33 @@ pscs_ok:
         pop af
         scf
         ret
+ue_attr_box_src:                ; A = attr, IX = exp_rec (3x3 celle se col < 30 e top_y < 176)
+        ld  e, a
+        ld  c, (ix+2)
+        ld  a, c
+        cp  176
+        ret nc
+        ld  a, (ix+1)
+        cp  30
+        ret nc
+        ld  a, c
+        and $F8
+        ld  l, a
+        ld  h, $58 / 4
+        add hl, hl
+        add hl, hl
+        ld  a, l
+        or  (ix+1)
+        ld  l, a
+        ld  a, e
+        ld  de, 30
+        ld  b, 3
+ue_ab:  ld  (hl), a
+        inc l
+        ld  (hl), a
+        inc l
+        ld  (hl), a
+        add hl, de
+        djnz ue_ab
+        ret
 pa_segs_end:

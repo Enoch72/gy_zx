@@ -54,9 +54,9 @@ ay_init:
         ld  e, 0                ; volumi a 0
         ld  a, 8
         call ay_write
-        ld  a, 9
+        inc a
         call ay_write
-        ld  a, 10
+        inc a
         call ay_write
 
         xor a

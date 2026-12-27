@@ -7,99 +7,15 @@ ARRIVAL_FRAMES  equ 240         ; durata flyby cinematografico fluido (~4.8 s a 
 ; --- HUD pianeta e warp spostati prima di rows3d ($8F54-$8FFF) ---
 
 ; --- Schermata titolo stile arcade (in RAM permanente per il ritorno da Game Over) ---
-title_screen:
-        ld  a, 1
-        ld  (ui_busy), a
-        ld  (star_clip), a
-        ld  hl, sr_title
-        ld  (star_rects), hl
-        ld  hl, txt_1up
-        ld  bc, $0100           ; col 1, riga 0
-        ld  a, $42              ; rosso brillante
-        call print_at
-        ld  hl, txt_toearth
-        ld  bc, $1700           ; col 23, riga 0
-        ld  a, $45
-        call print_at
-        ld  hl, txt_hi          ; HI record in alto al centro (magenta + giallo)
-        ld  bc, $0B00
-        ld  a, $43
-        call print_at
-        ld  de, $400E           ; riga 0, col 14: 6 cifre reali (HI 000000)
-        ld  hl, hi_digits
-        ld  b, 4
-ts_hi:  ld  a, (hl)
-        add a, '0'
-        push hl
-        push bc
-        call print_char
-        pop bc
-        pop hl
-        inc hl
-        djnz ts_hi
-        ld  a, '0'
-        call print_char
-        ld  a, '0'
-        call print_char
-        ld  bc, $0E00
-        ld  de, $0601
-        ld  a, $46
-        call set_attr_rect
-        call draw_logo          ; disegna logo corrente (tasto L commuta GYZX <-> Gyruss)
-        ld  hl, txt_st1
-        ld  bc, $0308
-        ld  a, $47
-        call print_at
-        ld  hl, txt_st2
-        ld  bc, $0309
-        ld  a, $45
-        call print_at
-        ld  hl, txt_st3
-        ld  bc, $060A
-        ld  a, $46
-        call print_at
-        ld  c, 13               ; rotta del sistema solare alle righe 13..15
-        call draw_solar_map
-        ld  hl, txt_ctrl
-        ld  bc, $0512           ; riga 18
-        ld  a, $45
-        call print_at
-        ld  hl, txt_start
-        ld  bc, $0615           ; riga 21
-        ld  a, $46
-        call print_at
-        xor a
-        ld  (ts_cnt), a
-ts_up:  call ts_step
-        jr  nz, ts_up           ; aspetta rilascio SPAZIO
-ts_loop:
-        call ts_step
-        jr  z, ts_loop
-        xor a
-        ld  (star_clip), a
-        ld  (ui_busy), a
+OV_UI           equ SLOT0 + $600
+ov_ui_load:
+        ld  hl, ov_ui_lz
+        ld  de, OV_UI
+        di
+        call lz77_unpack
+        ei
         ret
-
-ts_step:
-        call wait_vblank
-        call update_points
-        call show_fps
-        call logo_toggle_chk    ; tasto L: switch logo GYZX <-> Gyruss
-        ld  hl, ts_cnt
-        inc (hl)
-        ld  a, (hl)
-        and 16
-        ld  a, $46
-        jr  z, ts_vis
-        xor a
-ts_vis: ld  bc, $0615
-        ld  de, $1401
-        call set_attr_rect
-        ld  a, $7F
-        in  a, ($FE)
-        cpl
-        and 1
-        ret
+ov_ui_lz:       incbin "ov_ui.lz"
 
 sr_title:       db 0, 8, 0, 255
                 db 24, 48, 48, 208
@@ -108,70 +24,6 @@ sr_title:       db 0, 8, 0, 255
                 db 144, 152, 40, 216
                 db 168, 176, 48, 208
                 db $FF
-
-txt_1up:        db "1UP", 0
-txt_toearth:    db "TO EARTH", 0
-txt_st1:        db "2 BILLION MILES FROM EARTH", 0
-txt_st2:        db "FIGHT THROUGH THE PLANETS", 0
-txt_st3:        db "AND RETURN TO EARTH!", 0
-txt_ctrl:       db "Z/X:ROT M:FIRE S:STARS", 0
-txt_start:      db "PRESS SPACE TO START", 0
-
-logo_gfx:       incbin "zx_patch.lz"    ; patch ZX 64x24 (8x24 B, estratta da gyzx.png)
-logo_mode:      db 0
-l_hold:         db 0
-logo_toggle_chk:
-        ld  a, $BF              ; riga H-J-K-L-ENTER, bit 1 = L
-        in  a, ($FE)
-        bit 1, a
-        jr  nz, ltc_rel
-        ld  hl, l_hold
-        ld  a, (hl)
-        or  a
-        ret nz
-        inc (hl)
-        ld  hl, logo_mode
-        ld  a, (hl)
-        xor 1
-        ld  (hl), a
-        ld  bc, $0618
-        ld  de, $1418
-        call clear_box
-        jp  draw_logo
-ltc_rel:
-        xor a
-        ld  (l_hold), a
-        ret
-dl_gy_blit:
-        ld  hl, enemies
-        ld  de, $4068           ; col 8, y=24 (riga 3: $4060 + 8)
-        ld  b, 24
-dl_gy:  push bc
-        push hl
-        push de
-        ld  bc, 6
-        ldir
-        ld  a, (hl)
-        and $F0                 ; taglia i 4 px iniziali della 'R' (cols 52..55)
-        ld  (de), a
-        pop de
-        pop hl
-        ld  bc, 20
-        add hl, bc
-        inc d
-        ld  a, d
-        and 7
-        jr  nz, dl_gyn
-        ld  a, e
-        add a, 32
-        ld  e, a
-        jr  c, dl_gyn
-        ld  a, d
-        sub 8
-        ld  d, a
-dl_gyn: pop bc
-        djnz dl_gy
-        ret
 
 ; Rotazione tangenziale stelle attorno a (128, 96), k = 1/32 (Opzione A)
 ; Input: IX = stella, A = ship_turn (+1 orario -> stelle antiorarie, -1 antiorario -> orarie)
@@ -265,48 +117,13 @@ rs_s16:                         ; HL = signed8(A)
         sbc a, a
         ld  h, a
         ret
-rs_mul8:                        ; HL = signed8(A) * 8 (equiv. A/32 in 8.8)
+rs_mul8:                        ; HL = signed8(A) * 32 (x4 rispetto a prima: equiv. A/8 in 8.8)
         call rs_s16
         add hl, hl
         add hl, hl
         add hl, hl
-        ret
-
-; Coda scintille su 3 frame (2 + 2 + 2) per dimezzare il picco di spawn_sparks
-sp_queue:
-        ld  (sk_pspd), a
-        ld  (sk_speed+1), a
-        ld  a, b
-        ld  (sk_px), a
-        ld  a, c
-        ld  (sk_py), a
-        ld  a, 4                ; altre 2 + 2 nei prossimi 2 frame
-        ld  (sk_pend), a
-        ld  hl, 15 * 256 + 2    ; prime 2 subito
-        jp  sk_go
-
-sparks_tick:
-        call sync_row11_guard
-        ld  a, (sk_pend)
-        or  a
-        ret z
-        sub 2
-        ld  (sk_pend), a
-        ld  a, (sk_px)
-        ld  b, a
-        ld  a, (sk_py)
-        ld  c, a
-        ld  a, (sk_pspd)
-        ld  hl, 15 * 256 + 2
-        jp  emit_sparks
-
-; Spostati qui da points.asm per dare margine a code_end
-sk_scale:                       ; HL = DE * velocita'
-        ld  hl, 0
-sk_speed:
-        ld  b, 0                ; automodificato
-sk_mul: add hl, de
-        djnz sk_mul
+        add hl, hl
+        add hl, hl
         ret
 
 random:                         ; A a caso; tocca solo HL
@@ -329,75 +146,6 @@ random:                         ; A a caso; tocca solo HL
         ret
 
 ; --- Game Over con auto-ritorno al titolo dopo 10 s (500 frame) o SPAZIO ---
-game_over_screen:
-        ld  hl, txt_over
-        ld  de, $486B           ; riga 11, colonna 11
-        call print
-        ld  b, 50
-go_wait:
-        push bc
-        call wait_vblank
-        pop bc
-        djnz go_wait
-        ld  de, 500
-go_up:  push de
-        call go_space
-        pop de
-        jr  z, go_down
-        dec de
-        ld  a, d
-        or  e
-        jr  nz, go_up
-        ret
-go_down:
-        push de
-        call go_space
-        pop de
-        ret nz
-        dec de
-        ld  a, d
-        or  e
-        jr  nz, go_down
-        ret
-
-; --- Animazione mappa solare: freccia dal pianeta precedente a quello raggiunto ---
-; Su Nettuno (planet=0) parte dall'estrema sinistra (col 0 -> 3)
-solar_map_anim:
-        ld  c, 18
-        call draw_solar_map
-        ld  a, (planet)
-        or  a
-        jr  nz, sma_prev
-        ld  b, 0                ; Nettuno: entra da sinistra
-        ld  d, 3
-        jr  sma_mv
-sma_prev:
-        dec a                   ; pianeta precedente -> attuale (5 colonne)
-        ld  b, a
-        add a, a
-        add a, a
-        add a, b
-        add a, 3
-        ld  b, a
-        ld  d, 5
-sma_mv: push bc
-        push de
-        call sma_arrow
-        ld  b, 10
-        call sma_wait
-        pop de
-        pop bc
-        call sma_blank
-        inc b
-        dec d
-        jr  nz, sma_mv
-        call sma_hold
-        ld  a, 1                ; attiva Chance Stage dopo l'arrivo al pianeta
-        ld  (chance_mode), a
-        xor a
-        ld  (chance_kills), a
-        ret
-
 ; --- Effetto "pew" breve per sparo giocatore (non interrompe esplosioni/warp/fanfara) ---
 ay_fire_step:
         dec (hl)
@@ -570,6 +318,9 @@ uhr_dg: push bc
         call uhr_put
         xor a
         call uhr_put
+        ld  hl, $585A           ; score sempre giallo ($46) anche dopo esplosioni/proiettili
+        ld  bc, $0646
+        call ppa_fill
         ; Pianetino 8x8 al centro (col 15, riga 11, y=88..95) solo a 1 warp e senza banner
         ld  a, (ui_busy)
         or  a
@@ -609,91 +360,6 @@ uhr_put:
         inc e
         ret
 
-txt_over:       db "GAME OVER", 0
-txt_hi:         db "HI", 0
-
-; --- Banner warp spostato prima di rows3d ($8F54-$8FFF) ---
-
-; --- Mappa rotta solare a riga C (icone su C, tratteggio, sigle su C+2) ---
-draw_solar_map:
-        ld  a, c
-        ld  (dsm_row), a
-        xor a
-dsm_loop:
-        push af
-        ld  b, a
-        add a, a
-        add a, a
-        add a, b                ; * 5
-        add a, 3
-        ld  b, a                ; col = 3 + i*5
-        ld  a, (dsm_row)
-        ld  c, a
-        pop af
-        push af
-        push bc
-        call get_pl_mini
-        pop bc
-        push bc
-        ld  a, c
-        add a, a
-        add a, a
-        add a, a
-        ld  c, a
-        ld  de, $0108
-        call blit_box
-        pop bc
-        pop af
-        push af
-        push bc
-        call get_pl_attr_a
-        ld  de, $0101
-        call set_attr_rect
-        pop bc
-        pop af
-        push af
-        push bc
-        cp  5
-        jr  z, dsm_no_dash
-        inc b
-        inc b
-        ld  hl, txt_dash
-        ld  a, $45
-        call print_at
-dsm_no_dash:
-        pop bc
-        pop af
-        push af
-        dec b                   ; col - 1
-        inc c
-        inc c                   ; riga + 2
-        call char_vram
-        pop af
-        push af
-        push de
-        ld  e, a
-        add a, a
-        add a, e                ; * 3
-        ld  e, a
-        ld  d, 0
-        ld  hl, pl_abbr
-        add hl, de
-        pop de
-        ld  b, 3
-dsm_ab: ld  a, (hl)
-        push hl
-        push bc
-        call print_char
-        pop bc
-        pop hl
-        inc hl
-        djnz dsm_ab
-        pop af
-        inc a
-        cp  6
-        jr  nz, dsm_loop
-        ret
-dsm_row:        db 0
 
 ; --- Helper comuni ---
 cls_and_stars:
@@ -705,7 +371,7 @@ cls_and_stars:
         call clear_attrs
         ld  hl, points
         ld  de, points + 1
-        ld  bc, POINTS_N * PT_SIZE - 1
+        ld  bc, STARS_N * PT_SIZE - 1
         ld  (hl), 0
         ldir
         jp  points_init
@@ -1092,6 +758,70 @@ dsh_blit:
         ld  a, 42               ; 7 * 6
         sub e
         ld  (dsh_jp+1), a       ; offset in dsh_sh7 (0..42)
+        ld  (dsh_fjp+1), a      ; stesso offset per il fast path
+        ld  a, (pl_flip)
+        or  a
+        jr  nz, dsh_slow
+        ld  a, c
+        cp  177                 ; 100% in schermo (y..y+14 <= 190): 1 solo lookup + CELL_DOWN!
+        jr  nc, dsh_slow
+        ; --- Fast path: 1 lookup Y_LO/Y_HI iniziale + inc h / CELL_DOWN ---
+        ld  d, high Y_LO
+        ld  e, c
+        ld  a, (de)
+        or  b
+        inc d
+        ex  de, hl              ; DE = sprite, HL = Y_HI[c]
+        ld  h, (hl)
+        ld  l, a                ; HL = VRAM addr
+        ex  de, hl              ; HL = sprite, DE = VRAM addr
+        ld  a, 15
+dsh_frl:
+        ex  af, af'
+        ld  a, (hl)
+        inc hl
+        ld  c, (hl)
+        inc hl
+        ld  b, a
+        or  c
+        ld  a, b
+        ld  b, 0
+        jr  z, dsh_fwr          ; riga vuota (0,0): salta shift!
+dsh_fjp: jr dsh_fsh7
+dsh_fsh7:
+        rept 7
+        srl a
+        rr  c
+        rr  b
+        endm
+dsh_fwr:
+        ex  de, hl              ; HL = VRAM addr, DE = sprite
+        ld  (hl), a
+        inc l
+        ld  (hl), c
+        inc l
+        ld  (hl), b
+        dec l
+        dec l
+        inc h
+        ld  a, h
+        and 7
+        jr  nz, dsh_fnx
+        ld  a, l
+        add a, 32
+        ld  l, a
+        jr  c, dsh_fnx
+        ld  a, h
+        sub 8
+        ld  h, a
+dsh_fnx:
+        ex  de, hl              ; HL = sprite, DE = VRAM addr
+        ex  af, af'
+        dec a
+        jr  nz, dsh_frl
+        pop bc
+        ret
+dsh_slow:
         ld  a, (pl_flip)
         or  a
         ld  a, 1
@@ -1121,7 +851,11 @@ dsh_rl: ex  af, af'
         inc hl
         ld  c, (hl)
         inc hl
+        ld  b, a
+        or  c
+        ld  a, b
         ld  b, 0
+        jr  z, dsh_wr           ; riga vuota (0,0): salta tutti gli shift!
 dsh_jp: jr  dsh_sh7             ; patchato: offset 0..42 (7..0 shift)
 dsh_sh7:
         rept 7
@@ -1129,7 +863,7 @@ dsh_sh7:
         rr  c
         rr  b
         endm
-        ex  de, hl              ; HL = VRAM addr, DE = sprite
+dsh_wr: ex  de, hl              ; HL = VRAM addr, DE = sprite
         ld  (hl), a
         inc l
         ld  (hl), c
@@ -1151,23 +885,6 @@ dsh_step:
         ret
 stars_on:       db 1            ; 1 = stelle attive, 0 = disattivate (tasto S)
 s_hold:         db 0
-; Se stars_on=0 salta le 6 stelle del mezzo giro (Carry=1 se non ci sono nemmeno scintille)
-up_start_b:
-        ld  a, (stars_on)
-        or  a
-        jr  z, usb_off
-        ld  b, POINTS_N / 2
-        ret                     ; Carry=0 da or a
-usb_off:
-        ld  a, (sparks_alive)
-        or  a
-        scf
-        ret z                   ; niente stelle ne' scintille: esci subito!
-        ld  de, STARS_N * PT_SIZE
-        add ix, de
-        ld  b, SPARKS_N / 2
-        or  a
-        ret
 
 ; Cancella subito a schermo le 12 stelle quando l'utente le disattiva (tasto S)
 erase_all_stars:
@@ -1397,3 +1114,41 @@ abc_fire:
         jp  ay_after_buzz
 
 font_data:      incbin "font.bin"
+exp_recs:       ds EXP_N * EXP_SIZE
+pt_phase:       db 0
+seed:           dw $5A17
+; Input: B = x, C = y. Output: DE = indirizzo, A = maschera
+plot_addr:
+        ld  h, high Y_LO
+        ld  l, c
+        ld  a, (hl)
+        inc h
+        ld  d, (hl)
+        ld  h, high X_OFF
+        ld  l, b
+        or  (hl)
+        ld  e, a
+        inc h
+        ld  a, (hl)
+        ret
+; Decide EN_OVER per un'entrata iniziale dal pianeta/centro (Terra=5 -> 100% attacco attivo)
+sse_pick_ov:
+        ld  a, (planet)
+        cp  5
+        jr  nc, spo_atk         ; Terra: 100% collisione attiva
+        ld  l, a
+        ld  h, 0
+        ld  de, atk_prob
+        add hl, de
+        ld  c, (hl)
+        call random
+        cp  c
+        jr  c, spo_atk
+        ld  a, 1                ; non attacca: vola sopra la nave
+        jr  spo_st
+spo_atk:
+        xor a                   ; attacca: collisione attiva fin dall'uscita!
+spo_st: ld  (la_ov+3), a
+        ret
+atk_prob:
+        db 32, 64, 128, 192, 224 ; ~12%, 25%, 50%, 75%, 88% (Terra=5 -> 100%)

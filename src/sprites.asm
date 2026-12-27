@@ -152,10 +152,6 @@ whole:  ld  a, e
 
 copy3x15d:      COPY15 FIRST_DOWN, CELL_DOWN, rows3d
 copy3x15u:      COPY15 FIRST_UP, CELL_UP, rows3u
-copy3x11d:      COPY11 FIRST_DOWN, CELL_DOWN, rows3d
-copy3x11u:      COPY11 FIRST_UP, CELL_UP, rows3u
-copy2x7d:       COPY7 FIRST_DOWN, CELL_DOWN, rows2d
-copy2x7u:       COPY7 FIRST_UP, CELL_UP, rows2u
 
 ; =====================================================================
 ; PLACE: porta lo sprite del record IX nella nuova posizione
@@ -277,19 +273,259 @@ flip:   ld  a, c
         ret
         endm
 
-place_small:    PLACE 0, 7, 2, copy2x7d, copy2x7u
-place_mid:      PLACE 1, 11, 3, copy3x11d, copy3x11u
+; 7x7 (sz=0), 11x11 (sz=1) e 15x15 se big_n<=4 (sz=2): OR / AND~ srotolato con skip byte 0
+place_small:
+        xor a
+        jr  or_place
+place_mid:
+        ld  a, 1
+or_place:
+        push af
+        push bc
+        push hl
+        call clear_old
+        pop hl
+        pop bc
+        pop af
+        ld  (ix+EN_OSIZE), a
+        ld  (ix+EN_OCOL), b
+        ld  (ix+EN_OY), c
+        ld  (ix+EN_OPTR), l
+        ld  (ix+EN_OPTR+1), h
+        ld  e, a                ; E = sz (0, 1 o 2)
+        ld  a, (pl_flip)
+        or  $80                 ; bit 7 = disegnato in OR (usato da clear_old per sz=2)
+        ld  (ix+EN_OFLIP), a
+        ld  d, a                ; D = flip|80
+        ex  de, hl              ; DE = sprite, H = flip|80, L = sz
+        push bc
+        push hl
+        call ob_go_or
+        pop hl                  ; L = sz (0 o 1)
+        pop bc                  ; B = col, C = top_y
+        ld  a, l
+        or  a
+        ld  d, 3                ; w = 3 per sz=1
+        jr  nz, op_w3
+        ld  d, 2                ; w = 2 per sz=0
+op_w3:  ld  a, c
+        and $F8
+        ld  l, a
+        ld  h, $58 / 4
+        add hl, hl
+        add hl, hl
+        ld  a, l
+        or  b
+        ld  l, a
+        ld  a, 32
+        sub d
+        ld  e, a
+        ld  a, (ix+EN_ATTR)
+        ld  b, d
+op_ar:  push bc
+        ld  b, d
+op_ac:  ld  (hl), a
+        inc l
+        djnz op_ac
+        ld  c, e
+        ld  b, 0
+        add hl, bc
+        pop bc
+        djnz op_ar
+        ret
+
+or_erase:
+        ld  l, a                ; L = sz (0 o 1)
+        ld  e, (ix+EN_OPTR)
+        ld  d, (ix+EN_OPTR+1)
+        ld  b, (ix+EN_OCOL)
+        ld  c, (ix+EN_OY)
+        ld  h, (ix+EN_OFLIP)
+        jp  ob_go_and
+
+OB_BYTE_OR macro
+        local sk
+        ld  a, (de)
+        inc de
+        or  a
+        jr  z, sk
+        or  (hl)
+        ld  (hl), a
+sk:
+        endm
+
+OB_BYTE_AND macro
+        local sk
+        ld  a, (de)
+        inc de
+        or  a
+        jr  z, sk
+        cpl
+        and (hl)
+        ld  (hl), a
+sk:
+        endm
+
+OB_STEP_UP macro
+        local nx
+        dec h
+        ld  a, h
+        and 7
+        cp  7
+        jr  nz, nx
+        ld  a, l
+        sub 32
+        ld  l, a
+        jr  c, nx
+        ld  a, h
+        add a, 8
+        ld  h, a
+nx:
+        endm
+
+OB_STEP_DN macro
+        local nx
+        inc h
+        ld  a, h
+        and 7
+        jr  nz, nx
+        ld  a, l
+        add a, 32
+        ld  l, a
+        jr  c, nx
+        ld  a, h
+        sub 8
+        ld  h, a
+nx:
+        endm
+
+ob_go_or:
+        ld  a, l
+        or  a
+        ld  a, 7
+        jr  z, ogo_2
+        ld  a, 11
+        call ob_addr
+        jr  z, ogo3_dn
+ogo3_up: OB_BYTE_OR
+        inc l
+        OB_BYTE_OR
+        inc l
+        OB_BYTE_OR
+        dec l
+        dec l
+        OB_STEP_UP
+        djnz ogo3_up
+        ret
+ogo3_dn: OB_BYTE_OR
+        inc l
+        OB_BYTE_OR
+        inc l
+        OB_BYTE_OR
+        dec l
+        dec l
+        OB_STEP_DN
+        djnz ogo3_dn
+        ret
+ogo_2:  call ob_addr
+        jr  z, ogo2_dn
+ogo2_up: OB_BYTE_OR
+        inc l
+        OB_BYTE_OR
+        dec l
+        OB_STEP_UP
+        djnz ogo2_up
+        ret
+ogo2_dn: OB_BYTE_OR
+        inc l
+        OB_BYTE_OR
+        dec l
+        OB_STEP_DN
+        djnz ogo2_dn
+        ret
+
+ob_go_and:
+        ld  a, l
+        or  a
+        ld  a, 7
+        jr  z, oga_2
+        ld  a, 11
+        call ob_addr
+        jr  z, oga3_dn
+oga3_up: OB_BYTE_AND
+        inc l
+        OB_BYTE_AND
+        inc l
+        OB_BYTE_AND
+        dec l
+        dec l
+        OB_STEP_UP
+        djnz oga3_up
+        ret
+oga3_dn: OB_BYTE_AND
+        inc l
+        OB_BYTE_AND
+        inc l
+        OB_BYTE_AND
+        dec l
+        dec l
+        OB_STEP_DN
+        djnz oga3_dn
+        ret
+oga_2:  call ob_addr
+        jr  z, oga2_dn
+oga2_up: OB_BYTE_AND
+        inc l
+        OB_BYTE_AND
+        dec l
+        OB_STEP_UP
+        djnz oga2_up
+        ret
+oga2_dn: OB_BYTE_AND
+        inc l
+        OB_BYTE_AND
+        dec l
+        OB_STEP_DN
+        djnz oga2_dn
+        ret
+
+; Input: A = rows, B = col, C = top_y, H = flip (bit 7 ignorato)
+; Output: HL = VRAM prima riga, B = rows, Z=1 down / Z=0 up
+ob_addr:
+        ld  l, a                ; L = rows
+        ld  a, h
+        and $7F
+        ld  h, a                ; H = flip (0 o <>0)
+        push hl                 ; salva H=flip, L=rows
+        jr  z, oba_dn
+        ld  a, c
+        add a, l
+        dec a
+        ld  c, a
+oba_dn: ld  h, high Y_LO
+        ld  l, c
+        ld  a, (hl)
+        or  b
+        inc h
+        ld  h, (hl)
+        ld  l, a                ; HL = VRAM
+        pop bc                  ; B = flip, C = rows
+        ld  a, b
+        ld  b, c                ; B = rows
+        or  a                   ; Z=1 down, Z=0 up
+        ret
+
 place_big:
         ld  a, c
         cp  CLIP_Y
         jp  nc, place_clip
         ld  a, (ix+EN_OY)       ; anche se e' appena rientrata del tutto
         cp  CLIP_Y
-        jr  c, place_big_in
+        jr  c, place_big_ldi
         ld  a, (ix+EN_OSIZE)
         cp  2
         jp  z, place_clip
-place_big_in:
+place_big_ldi:
         PLACE 2, 15, 3, copy3x15d, copy3x15u
 
 ; A righe da azzerare, da E in giu', alla colonna EN_OCOL. Conserva BC
@@ -385,13 +621,9 @@ clear_old:
         cp  3
         jr  z, erase_dot
         ret nc
+        cp  2
+        jp  c, or_erase         ; 0=7x7, 1=11x11 -> AND~ esatto!
         ld  e, (ix+EN_OY)
-        or  a
-        ld  b, 7
-        jr  nz, co_wide
-        ld  a, b
-        jp  clear_rows2
-co_wide:
         ld  d, a
         ld  a, e
         cp  CLIP_Y

@@ -129,21 +129,41 @@ def gen_objects():
 
 
 def gen_sats_raw():
-    """8 fotogrammi 15x15 dei satelliti (passo 15 gradi, ciclo simmetrico 8x15 = 120 gradi).
-    Ogni riga e' 2 byte big-endian allineati a sinistra (pixel 0..14 nei bit 15..1)."""
+    """7 fotogrammi 15x15 dei satelliti (210 B totali):
+    - 0..3: 3 sfere esterne con rilievo 3D (passo +30° orario, ciclo 120°)
+    - 4..6: palla interna con spuntoni controrotanti (passo -30° antiorario, ciclo 90°)
+    Alternando esterno ($43) e interno ($45/$46) si elimina ogni color clash."""
     out = bytearray()
-    for f in range(8):
+    # 0..3: 3 palle esterne con pixel di luce/incavo interno (niente cerchi piatti)
+    orb_pts = ((-1, -1), (0, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1))
+    for f in range(4):
+        g = [[0] * 15 for _ in range(15)]
+        base = f * 30 - 90
+        for k in range(3):
+            a = math.radians(base + k * 120)
+            cx = round(7 + 5.2 * math.cos(a))
+            cy = round(7 + 5.2 * math.sin(a))
+            for dx, dy in orb_pts:
+                x, y = cx + dx, cy + dy
+                if 0 <= x < 15 and 0 <= y < 15:
+                    g[y][x] = 1
+        for row in g:
+            v = int(''.join(map(str, row)), 2) << 1
+            out += v.to_bytes(2, 'big')
+    # 4..6: palla interna (anello con occhio vuoto) + 4 spuntoni controrotanti (-30°/step)
+    for f in range(3):
         g = [[0] * 15 for _ in range(15)]
         for dy, span in ((-2, 1), (-1, 2), (0, 2), (1, 2), (2, 1)):
             for dx in range(-span, span + 1):
                 g[7 + dy][7 + dx] = 1
-        base = f * 15 - 90
-        for k in range(3):
-            a = math.radians(base + k * 120)
-            cx = round(7 + 5.6 * math.cos(a))
-            cy = round(7 + 5.6 * math.sin(a))
-            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
-                x, y = cx + dx, cy + dy
+        g[7][7] = 0             # occhio centrale vuoto (effetto 3D)
+        g[6][6] = 0             # riflesso in alto a sinistra
+        base = -f * 30
+        for k in range(4):
+            a = math.radians(base + k * 90)
+            for rr in (3.2, 4.4):
+                x = round(7 + rr * math.cos(a))
+                y = round(7 + rr * math.sin(a))
                 if 0 <= x < 15 and 0 <= y < 15:
                     g[y][x] = 1
         for row in g:
@@ -252,7 +272,7 @@ def gen_tables(pos):
              '        org STAR_DIR\nstar_dir:\n')
     for i in range(64):
         a = 2 * math.pi * (i + .5) / 64
-        t.append(words([round(128 * math.sin(a)), round(-128 * math.cos(a))]))
+        t.append(words([round(1536 * math.sin(a)), round(-1536 * math.cos(a))]))
     t.append('; raggio * seno (r = 42..83): pagina (r-42) / 4, posto ((r-42) mod 4) * 64 + angolo.\n'
              '; Gli angoli sono a meta\' passo, cosi\' il coseno e\' il posto speculare (xor 63)\n'
              '        org POLAR_TAB\n')
@@ -294,15 +314,41 @@ def gen_font():
     return len(data)
 
 
+def gen_exp_raw():
+    """4 stadi x 2 layer disgiunti (A=$46 giallo, B=$42 rosso): 6 particelle (dy<<4|dx) per layer.
+    Totale 8 x 6 = 48 B (OR / AND~ pixel a pixel: zero cancellazione sprite vicini)."""
+    # Ogni stadio: (lista 6 px Y, lista 6 px R) come coordinate (dx, dy) in 0..14 intorno a (7,7)
+    stages = [
+        ([(6, 5), (8, 5), (6, 7), (8, 7), (6, 8), (9, 9)],       # stadio 0: nucleo stretto
+         [(6, 4), (10, 5), (5, 6), (9, 7), (4, 8), (6, 9)]),
+        ([(4, 3), (10, 4), (6, 5), (11, 6), (3, 7), (9, 8)],     # stadio 1: espansione media
+         [(7, 2), (10, 3), (2, 5), (8, 6), (11, 7), (4, 9)]),
+        ([(2, 2), (6, 3), (12, 4), (2, 6), (14, 8), (4, 10)],    # stadio 2: anello ampio
+         [(8, 1), (11, 2), (1, 4), (12, 5), (0, 7), (14, 7)]),
+        ([(1, 1), (14, 4), (0, 8), (13, 11), (10, 13), (3, 12)], # stadio 3: frammenti esterni
+         [(8, 0), (12, 1), (0, 4), (14, 8), (1, 12), (6, 13)]),
+    ]
+    out = bytearray()
+    for ys, rs in stages:
+        for pts in (ys, rs):
+            assert len(pts) == 6
+            for dx, dy in pts:
+                assert 0 <= dx <= 14 and 0 <= dy <= 14
+                out.append((dy << 4) | dx)
+    open(os.path.join(SRC, 'exp_raw.bin'), 'wb').write(out)
+    return len(out)
+
+
 sheet = gen_sprites()
 gen_objects()
 nsat = gen_sats_raw()
+nexp = gen_exp_raw()
 pos, n = gen_ship()
 gen_paths()
 gen_tables(pos)
 nl, ns, nlg = gen_planets()
 nf = gen_font()
-print('%d navicelle grezze: %d byte; nave: %d byte; satelliti: %d byte; logo/pianeti/font: %d/%d/%d/%d byte' % (
-    len(SHAPES), len(SHAPES) * 295, n, nsat, nl, ns, nlg, nf))
+print('%d navicelle grezze: %d byte; nave: %d byte; satelliti: %d byte; esplosioni: %d byte; logo/pianeti/font: %d/%d/%d/%d byte' % (
+    len(SHAPES), len(SHAPES) * 295, n, nsat, nexp, nl, ns, nlg, nf))
 if len(sys.argv) > 1:
     preview(sheet, sys.argv[1])

@@ -78,25 +78,24 @@ ship_step:
         jr  z, sp_back
         cp  DEAD_TIME - 30
         ret c
-        ld  a, (ship_pos)       ; pioggia di scintille: 4 per frame, a velocita' diverse
+        and 7                   ; esplosione a catena sulla nave (1 ogni 8 frame)
+        ret nz
+        ld  a, (ship_pos)
         add a, a
         ld  e, a
         ld  d, SHIP_R
         call polar
-        ld  a, 4
-sp_rain:
-        push af
-        push bc
         call random
-        and 3
-        add a, 3
-        ld  hl, 47 * 256 + 1    ; vivono abbastanza da uscire dallo schermo
-        call emit_sparks
-        pop bc
-        pop af
-        dec a
-        jr  nz, sp_rain
-        ret
+        and 15
+        sub 8
+        add a, b
+        ld  b, a
+        call random
+        and 15
+        sub 8
+        add a, c
+        ld  c, a
+        jp  spawn_sparks
 sp_back:
         ld  a, (lives)
         or  a
@@ -162,22 +161,23 @@ dsh_vis:
         jr  nz, dsh_go
         ld  a, (ticks)
         rrca
-        ret c
+        jr  nc, dsh_same
+        ld  ix, ship_rec        ; anche nei frame saltati: nave sempre bianca ($47)
+        ld  a, (ix+EN_OSIZE)
+        inc a
+        ret z
+        ld  b, (ix+EN_OCOL)
+        ld  c, (ix+EN_OY)
+        jr  dsh_attr
+dsh_same:
         ld  a, (hl)
 dsh_go: ld  (hl), a
         ld  l, a
-        sub 33                  ; meta' bassa (posti 33-95): dal basso in alto
-        cp  63
-        sbc a, a
-        ld  (pl_flip), a
-        ld  h, 0
-        add hl, hl
-        add hl, hl
-        ld  de, ship_tab
-        add hl, de
+        call dsh_pose
         call dsh_shift          ; carica sprite, decodifica col+shift, cache in ship_buf (45 B)
         ld  ix, ship_rec
-        call place_big
+        call place_big_ldi
+dsh_attr:
         ld  a, c                ; sempre bianca, anche se una navicella ci e' passata sopra
         and $F8
         ld  l, a
@@ -189,14 +189,14 @@ dsh_go: ld  (hl), a
         ld  l, a
         ld  de, 30
         ld  a, $47
-        rept 3
-        ld  (hl), a
+        ld  b, 3
+dsh_ab: ld  (hl), a
         inc l
         ld  (hl), a
         inc l
         ld  (hl), a
         add hl, de
-        endm
+        djnz dsh_ab
         ret
 
 ship_pos:       db 0

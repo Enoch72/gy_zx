@@ -40,7 +40,7 @@ ay_fade_step:
         ret nc
         inc a
         jr  af_st
-af_in:  cp  2                   ; volume pieno musica: ay_att = 2 (~-6 dB)
+af_in:  cp  3                   ; volume pieno musica (attenuazione 3)
         ret z
         dec a
 af_st:  ld  (ay_att + 1), a

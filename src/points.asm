@@ -1,5 +1,5 @@
 ; =====================================================================
-; points.asm - Stelle e scintille
+; points.asm - Stelle di sfondo (12) ed esplosioni sprite 15x15 a 2 layer ($46/$42)
 ; =====================================================================
 PT_LIFE         equ 0           ; 0 = libero
 PT_X            equ 1           ; 8.8
@@ -9,10 +9,17 @@ PT_VY           equ 7
 PT_HIST         equ 9           ; indirizzo (alto 0 = niente), maschera
 PT_SIZE         equ 12
 
-; Le stelle nascono al centro e raddoppiano la velocita' ogni 16 passi. Si muovono un
-; mezzo gruppo per frame; una stella uscita rinasce, una scintilla no.
+EXP_N           equ 4           ; max 4 esplosioni simultanee
+EXP_LIFE        equ 18          ; 18 frame @ 50 Hz = 0.36 s (+50%)
+EXP_SIZE        equ 5           ; +0 life, +1 col, +2 top_y, +3 top_x, +4 prev_frame ($FF=nessuno)
+
+; Aggiorna le esplosioni sprite e un mezzo gruppo di stelle (6 stelle per frame)
 update_points:
-        call sparks_tick        ; emette 2 scintille in sospeso (esplosione su 3 frame)
+        call sync_row11_guard
+        call update_exp
+        ld  a, (stars_on)
+        or  a
+        ret z
         ld  hl, pt_phase
         ld  a, (hl)
         xor 1
@@ -21,25 +28,17 @@ update_points:
         jr  z, up_start
         ld  ix, points + PT_SIZE
 up_start:
-        call up_start_b         ; se stars_on=0 salta le 6 stelle (e ritorna se sparks_alive=0)
-        ret c
+        ld  b, STARS_N / 2
 up_loop:
         ld  a, (ix+PT_LIFE)
         or  a
         jp  z, up_next
         push bc
-        ld  a, b                ; stelle (prime STARS_N/2 del mezzo giro): velocita' dimezzata
-        cp  SPARKS_N / 2 + 1
-        jr  c, up_step
-        ld  a, (ship_turn)      ; Opzione A: rotazione tangenziale stelle quando la nave gira
+        ld  a, (ship_turn)      ; rotazione tangenziale stelle quando la nave gira
         or  a
-        jr  z, up_norot
+        jr  z, up_step
         call rot_star
         jp  c, up_dead
-up_norot:
-        ld  a, (ticks)          ; si muovono 1 mezzo giro si e 1 no (12.5 Hz), anche in pausa/warp
-        and 2
-        jr  nz, up_twk
 up_step:
         ld  a, (ix+PT_LIFE)
         dec a
@@ -81,28 +80,16 @@ up_move:
         ld  c, h
         ld  a, h
         cp  24
-        jr  nc, up_plot
-        ld  a, b                ; fuori dalle scritte negli angoli in alto
+        jr  nc, up_twk
+        ld  a, b                ; fuori dalle scritte negli angoli in alto (esclude col 26..31 dello score)
         sub 32
-        cp  192
+        cp  176
         jp  nc, up_dead
-up_plot:
-        pop bc                  ; scintillio asincrono solo per le stelle
-        push bc
-        ld  a, b
-        cp  SPARKS_N / 2 + 1
-        jr  c, up_chk
 up_twk: ld  a, (ticks)
         add a, ixl
         and 15
         jr  z, up_skip
-        ld  a, (ticks)
-        and 2
-        jr  z, up_chk
-        ld  a, (ship_turn)      ; mentre la nave ruota, ridisegna la stella ruotata ogni frame
-        or  a
-        jr  z, up_done
-up_chk: ld  b, (ix+PT_X+1)
+        ld  b, (ix+PT_X+1)
         ld  c, (ix+PT_Y+1)
         call sh_chk_row11
         jr  c, up_done
@@ -126,6 +113,37 @@ up_vis: call plot_addr          ; DE = indirizzo, A = maschera
 up_draw:
         ld  c, a
         call pt_erase
+        ; Colora la stella in blu + BRIGHT ($41) se la cella e' bianca ($47) o vuota
+        ld  h, d
+        ld  l, e
+        ld  a, h
+        rrca
+        rrca
+        rrca
+        and 3
+        or  $58
+        ld  h, a
+        ld  a, (hl)
+        cp  $47
+        jr  z, up_col
+        cp  $41
+        jr  z, up_plot
+        push hl                 ; controlla se la cella 8x8 e' davvero vuota (8 scanline == 0)
+        ld  a, d
+        and $F8
+        ld  h, a
+        ld  l, e
+        xor a
+        ld  b, 8
+up_emp: or  (hl)
+        jr  nz, up_ne           ; early exit appena trova una scanline non vuota
+        inc h
+        djnz up_emp
+up_ne:  pop hl
+        or  a
+        jr  nz, up_plot
+up_col: ld  (hl), $41
+up_plot:
         ld  a, (de)
         or  c
         ld  (de), a
@@ -138,35 +156,16 @@ up_next:
         ld  de, PT_SIZE * 2
         add ix, de
         dec b
-        jr  z, up_ret
-        ld  a, b                ; finite le 6 stelle, salta le 12 scintille se nessuna attiva
-        cp  SPARKS_N / 2
         jp  nz, up_loop
-        ld  a, (sparks_alive)
-        or  a
-        jp  nz, up_loop
-up_ret: ret
+        ret
 up_skip:
         call pt_erase
         jr  up_done
 up_dead:
         call pt_erase
-        ld  (ix+PT_LIFE), 0
-        pop bc
-        push bc
-        ld  a, b                ; le prime STARS_N / 2 di ogni mezzo giro sono stelle
-        cp  SPARKS_N / 2 + 1
-        jr  c, up_spk_dead
         call random
         ld  b, 64
         call new_star
-        jr  up_done
-up_spk_dead:
-        ld  hl, sparks_alive
-        ld  a, (hl)
-        or  a
-        jr  z, up_done
-        dec (hl)
         jr  up_done
 
 pt_erase:
@@ -182,25 +181,9 @@ pt_erase:
         and (hl)
         ld  (hl), a
         ld  (ix+PT_HIST+1), 0
-        ret
+        jp  ue_attr_white       ; ripristina $47 nel playfield (lo score e' gia' protetto da cp 176)
 
-; Input: B = x, C = y. Output: DE = indirizzo, A = maschera
-plot_addr:
-        ld  h, high Y_LO
-        ld  l, c
-        ld  e, (hl)
-        inc h
-        ld  d, (hl)
-        inc h
-        ld  l, b
-        ld  a, (hl)
-        or  e
-        ld  e, a
-        inc h
-        ld  a, (hl)
-        ret
-
-; Stella al centro. A = direzione a caso, B = vita
+; Direzione A (0-63), vita B, stella IX: velocita' iniziale da STAR_DIR
 new_star:
         and 63
         add a, a
@@ -219,11 +202,8 @@ new_star:
         ld  (ix+PT_VX+1), d
         ld  (ix+PT_VY), c
         ld  (ix+PT_VY+1), b
-        ld  h, d                ; parte a 16 passi dal centro (r = 8 px, 1o pixel > 8)
+        ld  h, d                ; STAR_DIR e' 1024 (4.0 px/passo): *2 = r 8 px (1o pixel > 8)
         ld  l, e
-        add hl, hl
-        add hl, hl
-        add hl, hl
         add hl, hl
         ld  a, h
         add a, 128
@@ -231,9 +211,6 @@ new_star:
         ld  (ix+PT_X+1), a
         ld  h, b
         ld  l, c
-        add hl, hl
-        add hl, hl
-        add hl, hl
         add hl, hl
         ld  a, h
         add a, 96
@@ -243,8 +220,11 @@ new_star:
 
 points_init:
         xor a
-        ld  (sparks_alive), a
-        ld  (sk_pend), a
+        ld  hl, exp_recs
+        ld  de, exp_recs + 1
+        ld  bc, EXP_N * EXP_SIZE - 1
+        ld  (hl), a
+        ldir
         ld  ix, points
         ld  b, STARS_N
 pi_loop:
@@ -262,66 +242,241 @@ pi_loop:
         djnz pi_loop
         ret
 
-; 6 scintille da B = x, C = y, A = raggio. Conserva IX
-; La velocita' cresce col raggio, come la prospettiva: al centro (lontano) 0.5 pixel per
-; passo, vicino al giocatore 3
+; Avvia un'esplosione sprite 15x15 centrata in (B=x, C=y). Conserva IX
+; Rifiuta se si sovrappone o tocca (celle 8x8) un'altra esplosione attiva.
 spawn_sparks:
+emit_sparks:
         push ix
+        ld  a, b
+        sub 7
+        ld  l, a                ; L = top_x
+        rrca
+        rrca
+        rrca
+        and 31
+        ld  b, a                ; B = new_col (0..31)
+        ld  a, c
+        sub 7
+        ld  c, a                ; C = new_top_y
+        rrca
+        rrca
+        rrca
+        and 31
+        ld  h, a                ; H = new_row (0..31)
+        push hl                 ; salva H=new_row, L=top_x
+        ld  de, 0               ; DE = primo slot libero (0 = nessuno)
+        ld  ix, exp_recs
+        ld  a, EXP_N
+se_lp:  ex  af, af'
+        ld  a, (ix+0)           ; life == 0?
+        or  a
+        jr  nz, se_chk
+        ld  a, d
+        or  e
+        jr  nz, se_nxt
+        push ix
+        pop de                  ; DE = primo slot libero
+        jr  se_nxt
+se_chk: ld  a, b                ; rifiuta solo se coincidono le coordinate 8x8 (col, row)
+        cp  (ix+1)
+        jr  nz, se_nxt
+        ld  a, (ix+2)
+        rrca
+        rrca
+        rrca
+        and 31
+        cp  h
+        jr  z, se_rej           ; stessa cella 8x8!
+se_nxt: push de
+        ld  de, EXP_SIZE
+        add ix, de
+        pop de
+        ex  af, af'
+        dec a
+        jr  nz, se_lp
+        ld  a, d
+        or  e
+        jr  z, se_rej           ; tutti gli slot occupati: rifiuta
+        pop hl                  ; H=new_row, L=shift
+        push de
+        pop ix
+        ld  (ix+0), EXP_LIFE
+        ld  (ix+1), b
+        ld  (ix+2), c
+        ld  (ix+3), l
+        ld  (ix+4), $FF         ; nessun frame precedente disegnato
+        pop ix
+        ret
+se_rej: pop hl
+        pop ix
+        ret
+
+; Aggiorna tutte le esplosioni attive (2 layer alternati: $46 giallo / $42 rosso)
+; Usa OR / AND~ sui soli pixel attivi: non cancella gli sprite vicini!
+update_exp:
+        ld  ix, exp_recs
+        ld  b, EXP_N
+ue_lp:  ld  a, (ix+0)
+        or  a
+        jr  z, ue_nxt
+        push bc
+        dec a
+        ld  (ix+0), a
+        ; prima cancella il frame precedente (se presente) con AND ~
+        ld  a, (ix+4)
+        cp  $FF
+        jr  z, ue_noc
+        ld  e, 0
+        call exp_pts_blit
+ue_noc: ld  a, (ix+0)
+        or  a
+        jr  nz, ue_drw
+        ld  a, $47              ; esplosione finita: ripristina attributo bianco
+        call ue_attr_box
+        jr  ue_pop
+ue_drw: ; stage = (EXP_LIFE - 1 - life) / 5  (0..3), b = stage * 2
+        ld  c, a                ; C = nuovo life (1..17)
+        ld  a, EXP_LIFE - 1
+        sub c                   ; 0..16
+        ld  b, -2
+ue_div: inc b
+        inc b
+        sub 5
+        jr  nc, ue_div
+        ld  a, c
+        and 1                   ; parity 0/1 -> Layer A ($46) / Layer B ($42)
+        or  b                   ; frame_idx 0..7
+        ld  (ix+4), a
+        ld  e, 1
+        call exp_pts_blit
+        ; Colora 3x3 celle: $46 (giallo) sui frame pari, $42 (rosso) sui dispari
+        ld  a, (ix+0)
+        and 1
+        ld  a, $46              ; Layer A: giallo
+        jr  z, ue_col
+        ld  a, $42              ; Layer B: rosso
+ue_col: call ue_attr_box
+ue_pop: pop bc
+ue_nxt: ld  de, EXP_SIZE
+        add ix, de
+        djnz ue_lp
+        ret
+
+; Disegna/cancella 6 particelle del layer A (0..7) con OR / AND~ pixel a pixel
+; Input: A = frame_idx (0..7), E = 0 erase / 1 draw, IX = exp_rec
+exp_pts_blit:
+        ld  b, a
+        add a, a                ; *2
+        add a, b                ; *3
+        add a, a                ; *6
+        ld  c, a
+        ld  b, 0
+        ld  hl, exp_raw
+        add hl, bc
+        ld  b, 6
+epb_lp: push bc
+        push hl
+        push de
+        ld  a, (hl)             ; (dy << 4) | dx
+        ld  c, a
+        and 15
+        add a, (ix+3)           ; x = top_x + dx
+        ld  b, a
+        ld  a, c
         rrca
         rrca
         rrca
         rrca
         and 15
-        inc a
-        jp  sp_queue            ; 2 subito + 2 al frame+1 + 2 al frame+2 (in upper)
-; H = vita, L = numero, A = velocita', B = x, C = y
-emit_sparks:
-        push ix
-        ld  (sk_speed+1), a
-sk_go:  ld  a, h
-        ld  (sk_life+1), a
-        ld  a, l
-        ld  (sk_count+1), a
-        ld  (sk_xy), bc
-        ld  ix, points + STARS_N * PT_SIZE
-        ld  b, SPARKS_N
-sk_count:
-        ld  c, 0                ; automodificato
-sk_loop:
-        ld  a, (ix+PT_LIFE)
-        or  a
-        jr  nz, sk_next
-        push bc
-        call random
-sk_life:
-        ld  b, 0                ; automodificato
-        call new_star
-        ld  bc, (sk_xy)
-        ld  (ix+PT_X+1), b
-        ld  (ix+PT_Y+1), c
-        ld  e, (ix+PT_VX)
-        ld  d, (ix+PT_VX+1)
-        call sk_scale
-        ld  (ix+PT_VX), l
-        ld  (ix+PT_VX+1), h
-        ld  e, (ix+PT_VY)
-        ld  d, (ix+PT_VY+1)
-        call sk_scale
-        ld  (ix+PT_VY), l
-        ld  (ix+PT_VY+1), h
-        ld  hl, sparks_alive
-        inc (hl)
+        add a, (ix+2)           ; y = top_y + dy
+        cp  192
+        jr  nc, epb_sk
+        ld  c, a
+        call plot_addr          ; DE = VRAM, A = maschera
+        pop hl                  ; L = mode (0 erase / 1 draw)
+        push hl
+        dec l
+        jr  z, epb_or
+        cpl
+        ex  de, hl
+        and (hl)
+        ld  (hl), a
+        jr  epb_sk
+epb_or: ex  de, hl
+        or  (hl)
+        ld  (hl), a
+epb_sk: pop de
+        pop hl
+        inc hl
         pop bc
-        dec c
-        jr  z, sk_end
-sk_next:
-        ld  de, PT_SIZE
-        add ix, de
-        djnz sk_loop
-sk_end: pop ix
+        djnz epb_lp
         ret
 
-pt_phase:       db 0
-seed:           dw $5A17
-sk_xy:          dw 0
-points:         ds POINTS_N * PT_SIZE
+; Inizializza i timer di satelliti, asteroide e barriera (random + pianeta)
+objs_wait_init:
+        ld  a, SAT_WAIT
+        ld  b, SAT_MIN
+        call obj_wait
+        ld  (sat_timer), a
+        ld  a, AST_WAIT
+        ld  b, AST_MIN
+        call obj_wait
+        ld  (ast_timer), a
+        ld  a, BAR_WAIT
+        ld  b, BAR_MIN
+        call obj_wait
+        ld  (bar_timer), a
+        ret
+
+; Se il chip AY non e' stato rilevato al boot, stampa "AY RECOMMENDED" sul titolo (riga 19)
+ts_noay_msg:
+        ld  a, (ay_enabled)
+        or  a
+        ret nz
+        ld  hl, txt_noay
+        ld  bc, $0913           ; col 9, riga 19 (tra controlli e PRESS SPACE)
+        ld  a, $42              ; rosso brillante
+        jp  print_at
+txt_noay:       db "AY RECOMMENDED", 0
+
+; Helper fine Chance Stage (libera chance_end)
+nce_rst_mus:
+        call sync_row11_guard
+        call ay_vol_init        ; riavvia la musica da step 174 (muta)
+        ld  a, 49
+        ld  (music_sub), a
+        ret
+
+; Collisione barriera integra con la nave fino all'uscita (Carry=1 -> bar_off)
+ba_col_chk:
+        ld  a, (bar_r+1)
+        sub SHIP_R - 8
+        cp  20                  ; r in 76..95 (copre anche il passaggio a BAR_END=92)
+        jr  nc, bcc_end
+        ld  a, (ship_pos)
+        add a, a
+        ld  hl, bar_a
+        sub (hl)
+        add a, BAR_HALF + 4
+        cp  (BAR_HALF + 4) * 2 + 1
+        jr  nc, bcc_end
+        call hit_ship
+        ret c
+bcc_end:
+        ld  a, (bar_r+1)
+        cp  BAR_END
+        ccf
+        ret
+
+main_over_ui:
+        call ov_ui_load
+        call OV_UI + 3          ; game_over_screen
+        call ay_fade_out
+        call cls_and_stars
+        jp   OV_UI              ; title_screen
+
+points:         ds STARS_N * PT_SIZE
+exp_raw:        incbin "exp_raw.bin"
+
+; Transizione pre-flyby (~5.2 s = 260 frame): nave avanza da r=83 a r=32 verso il pianeta,
+; rotazione e sparo attivi, whoosh corto a frequenza crescente.

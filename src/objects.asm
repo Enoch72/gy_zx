@@ -11,6 +11,7 @@
 SAT_R           equ 26          ; raggio base dei satelliti (-16 px indietro)
 SAT_GAP         equ 28          ; distanza angolare fra i 3 satelliti
 SAT_WAIT        equ 140         ; attese in unita' di 4 frame
+SAT_MIN         equ 70          ; minimo per sat_timer
 SAT_STAY        equ 125         ; 125 * 4 frame = 500 frame = 10 secondi
 AST_WAIT        equ 95
 AST_MIN         equ 35
@@ -60,10 +61,7 @@ sa_wait:
         ld  a, (ship_dead)
         or  a
         jp  nz, sa_retry
-        ld  a, (double)         ; compaiono solo se non si ha gia' il colpo doppio
-        or  a
-        jp  nz, sa_retry
-        inc (hl)                ; sat_state = 1 (compaiono subito in posizione)
+        inc (hl)                ; sat_state = 1 (compaiono anche con double=1, senza powerup)
         ld  a, SAT_STAY
         ld  (sat_timer), a
         ld  a, 3
@@ -138,7 +136,7 @@ sa_active:
         ld  hl, sat_anim        ; rotazione dei 3 satellitini (8 frame, ciclo & 7)
         ld  a, (hl)
         inc a
-        and 7
+        and 3                   ; 4 frame palle esterne (0..3)
         ld  (hl), a
         ld  a, (sat_exit)
         or  a
@@ -236,28 +234,20 @@ sa_axis:
         ld  h, a
         ret
 sa_vis_chk:
-
-        ; Tremolio 100 / 010 / 001; fissi (111) negli ultimi 2 s (sat_timer<=25) e in uscita
+        ; Visualizzazione interlacciata: tutti e 3 sempre visibili (I-E-I <-> E-I-E a 25 Hz)
         pop bc
         push bc
-        ld  a, (sat_timer)
-        cp  26
-        jr  c, sa_vis
-        ld  a, (sat_phase)
-        add a, b
-        cp  3
-        jr  z, sa_vis
-        call clear_old
-        jr  sa_chk
 sa_vis:
-        call draw_sat
+        call draw_sat           ; B = 3 sx, 2 centro, 1 dx
         call sat_fire
 sa_chk: call test_shots
         jr  nc, sa_miss
         ld  (ix+EN_STATE), 0
         call explode
-        ld  hl, sat_left
-        dec (hl)                ; bonus solo colpendo tutti e 3 i satelliti
+        pop bc
+        push bc
+        ld  a, b
+        cp  2                   ; powerup SOLO colpendo il satellite centrale (b=2)
         jr  nz, sa_miss
         ld  a, (double)
         or  a
@@ -276,17 +266,25 @@ sa_next:
         jp  nz, sa_loop
         ld  a, c
         or  a
-        call z, sats_off
+        jr  nz, update_asteroid
+        xor a                   ; comparsa multipla nello stesso livello: ricarica timer
+        ld  (sat_state), a
+        ld  a, SAT_WAIT
+        ld  b, SAT_MIN
+        call obj_wait
+        ld  (sat_timer), a
         jr  update_asteroid
 
-; Input: A = base wait, B = min wait -> A = max(min, base - level*8) + (random & 31)
+; Input: A = base wait, B = min wait -> A = max(min, base - planet*12) + (random & 31)
 obj_wait:
         push bc
         ld  c, a
-        ld  a, (level)
-        add a, a
-        add a, a
-        add a, a
+        ld  a, (planet)
+        add a, a                ; *2
+        add a, a                ; *4
+        ld  b, a
+        add a, a                ; *8
+        add a, b                ; *12 (Nettuno 0 -> Terra 60)
         ld  b, a
         ld  a, c
         sub b
@@ -471,7 +469,7 @@ ba_ac:  add a, 3
         add hl, de
         ld  (bar_r), hl
         ld  a, h
-        cp  BAR_END
+        cp  BAR_END + 4         ; lascia completare la collisione col raggio mentre esce
         jr  nc, bar_off
 
         ld  ix, bar1
@@ -496,19 +494,8 @@ ba_ac:  add a, 3
         ld  ix, bar2
         call ba_attr
 
-        ; Collisione nave con tutta l'ampiezza della barriera
-        ld  a, (bar_r+1)
-        sub SHIP_R - 8
-        cp  16
-        ret nc
-        ld  a, (ship_pos)
-        add a, a
-        ld  hl, bar_a
-        sub (hl)
-        add a, BAR_HALF + 4
-        cp  (BAR_HALF + 4) * 2 + 1
-        ret nc
-        call hit_ship
+        ; Collisione nave con tutta l'ampiezza della barriera (fino all'uscita)
+        call ba_col_chk         ; Carry=1 -> spegni barriera (bar_off)
         ret nc
 bar_off:
         xor a
@@ -802,10 +789,42 @@ draw_sat:
         rrca
         and 31
         ld  b, a                ; B = colonna 0..31
-        ; HL = sats_raw + (sat_anim * 30)
+        ; Alternanza interlacciata 2 fasi (15x15): I-E-I <-> E-I-E a 25 Hz
+        ; pari = palle esterne ($43), dispari = palla interna ($45/$46)
+        ; Negli ultimi 2 s (sat_timer <= 25): solo palle esterne piene ($43).
         push de
+        push bc
+        ld  a, (sat_timer)
+        cp  26
+        jr  c, ds_ext
+        ld  a, ixl
+        sub low sats
+        rlca
+        rlca
+        rlca
+        and 3                   ; 0 = sx, 1 = centro, 2 = dx
+        ld  hl, ticks
+        add a, (hl)
+        and 1
+        jr  z, ds_ext
+        ld  a, 4                ; frame 4 = sola palla interna
+        ld  d, $45              ; ciano per satelliti normali
+        ld  a, ixl              ; centro = sats + EN_SIZE
+        cp  low (sats + EN_SIZE)
+        jr  nz, ds_in
+        ld  a, (double)
+        or  a
+        jr  nz, ds_in
+        ld  d, $46              ; giallo per centrale con powerup disponibile
+ds_in:  ld  a, d
+        ld  (ds_col+1), a
+        ld  a, (sat_phase)      ; 3 frame palla interna con spuntoni controrotanti (4..6)
+        add a, 4
+        jr  ds_frm
+ds_ext: ld  a, $43              ; magenta per le palle esterne
+        ld  (ds_col+1), a
         ld  a, (sat_anim)
-        add a, a                ; *2
+ds_frm: add a, a                ; *2
         ld  e, a
         ld  d, 0
         ld  l, a
@@ -818,6 +837,7 @@ draw_sat:
         sbc hl, de              ; *30
         ld  de, sats_raw
         add hl, de
+        pop bc
         pop de
         xor a
         ld  (pl_flip), a
@@ -834,7 +854,7 @@ draw_sat:
         or  b
         ld  l, a
         ld  de, 30
-        ld  a, (ix+EN_ATTR)
+ds_col: ld  a, $43              ; patchato: $43 esterne, $45 ciano interno, $46 giallo centrale
         rept 3
         ld  (hl), a
         inc l

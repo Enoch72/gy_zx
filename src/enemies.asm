@@ -26,6 +26,8 @@ EN_RESTA        equ 22
 EN_DELAY        equ 23
 EN_SQUAD        equ 24          ; bit della squadriglia
 EN_OVER         equ 25          ; 1 = sta entrando: vola sopra la nave, niente collisioni
+EN_OPTR         equ 26          ; bitmap precedente (per OR / AND~ su 7x7 e 11x11)
+EN_OFLIP        equ 28          ; pl_flip precedente
 EN_SIZE         equ 32
 
 ST_DEAD         equ 0
@@ -693,7 +695,31 @@ ss_ent_go:
         endif
         ld  hl, sq_entered
         inc (hl)
+        ld  a, (chance_mode)
+        or  a
+        jr  nz, sse_ext         ; chance stage: solo esterni
+        ld  a, (warps_left)
+        cp  3
+        jr  nc, sse_ext         ; warp 3: solo esterni
+        cp  2
+        jr  nz, sse_w1
+        bit 0, b                ; warp 2: 50/50 (squadriglie 1, 3 dal centro)
+        jr  z, sse_ext
+        jr  sse_ctr
+sse_w1: ld  a, b                ; warp 1: 75% dal centro (squadriglie 1, 2, 3)
+        or  a
+        jr  z, sse_ext
+sse_ctr:
+        call sse_pick_ov        ; imposta la_ov+1 (0=attacco attivo, 1=EN_OVER; Terra=100%)
+        ld  de, attack_list
+        ld  a, 16               ; parte dal pianeta/centro
+        jr  sse_go
+sse_ext:
+        ld  a, 1
+        ld  (la_ov+3), a        ; entrata esterna: sempre EN_OVER = 1
         ld  de, entry_list
+        ld  a, R_ENTRY          ; parte dall'esterno (116)
+sse_go: ld  (la_er+1), a
         ld  c, ST_OUT
         jr  launch
 ss_attack:
@@ -772,12 +798,19 @@ la_wq:  ld  (sq_wait), a
         ld  a, c
         cp  ST_OUT
         jr  nz, la_gap
-        ld  (ix+EN_R+1), R_ENTRY ; in ingresso: in fila dallo stesso punto, le squadriglie
-        ld  (ix+EN_OVER), 1     ; pari da sopra lo schermo e le dispari da sotto
+la_ov:  ld  (ix+EN_OVER), 1     ; 1 = sorvola la nave, 0 = attacco (collisione attiva)
+la_er:  ld  a, R_ENTRY
+        ld  (ix+EN_R+1), a
+        cp  R_ENTRY
         ld  a, l
+        jr  z, la_oa
+        rrca                    ; centro: 4 direzioni (0, 64, 128, 192)
         rrca
+        and $C0
+        jr  la_sa
+la_oa:  rrca                    ; esterno: alto (0) o basso (128)
         and $80
-        ld  (ix+EN_A+1), a
+la_sa:  ld  (ix+EN_A+1), a
 la_gap: ld  a, h
         add a, SPAWN_GAP
         ld  h, a
@@ -820,7 +853,6 @@ p2_loop:
         call update_shots
         call ship_step
         call draw_ship
-        call update_points
         call update_points
         call show_fps
         pop bc
