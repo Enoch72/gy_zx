@@ -209,6 +209,7 @@ sma_wait:
         ld  hl, ts_cnt          ; mantiene lo stesso ritmo del flyby (pa_stars_step testa ts_cnt&3)
         inc (hl)
         call pa_stars_step      ; mantiene le stelle verticali del flyby (niente dispersione dal centro!)
+        call OV_UI + 9          ; dsm_swap: alterna i 6 minipianeti a 2 colori su riga 18
         call show_fps
         pop bc
         djnz sma_wait

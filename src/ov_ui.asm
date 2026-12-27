@@ -8,6 +8,7 @@
         jp  title_screen        ; OV_UI + 0
         jp  ov_ui_noop          ; OV_UI + 3 (game_over_screen spostata in cold.asm)
         jp  solar_map_anim      ; OV_UI + 6
+        jp  dsm_swap            ; OV_UI + 9 (alterna i 6 minipianeti su riga 18)
 ov_ui_noop:     ret
 
 title_screen:
@@ -265,3 +266,33 @@ dsm_ab: ld  a, (hl)
         jr  nz, dsm_loop
         ret
 dsm_row:        db 0
+
+; Alterna a 50 Hz i 6 minipianeti 8x8 della mappa solare su riga 18
+; (frame pari: primario, frame dispari: maschera interna + colore secondario)
+dsm_swap:
+        ld  a, (ticks)
+        rrca
+        ld  hl, planets_sm
+        ld  ix, pl_attr
+        jr  nc, dsw_go
+        ld  hl, planets_sm2
+        ld  ix, pl_attr2
+dsw_go: ld  c, $43              ; $40 | col (3, 8, 13, 18, 23, 28)
+dsw_lp: ld  d, $50              ; riga 18 bitmap ($5040 + col)
+        ld  e, c
+        ld  b, 8
+dsw_r:  ld  a, (hl)
+        ld  (de), a
+        inc hl
+        inc d
+        djnz dsw_r
+        ld  d, $5A              ; riga 18 attr ($5A40 + col)
+        ld  a, (ix+0)
+        ld  (de), a
+        inc ix
+        ld  a, c
+        add a, 5
+        ld  c, a
+        cp  $43 + 30
+        jr  nz, dsw_lp
+        ret

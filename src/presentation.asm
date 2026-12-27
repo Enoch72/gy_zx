@@ -320,16 +320,37 @@ uhr_dg: push bc
         call uhr_put
         ld  hl, $585A           ; score sempre giallo ($46) anche dopo esplosioni/proiettili
         ld  bc, $0646
-        call ppa_fill
-        ; Pianetino 8x8 al centro (col 15, riga 11, y=88..95) solo a 1 warp e senza banner
+        jp  ppa_fill
+
+; Alterna il pianetino 8x8 al centro (col 15, riga 11, y=88..95) a 50 Hz fissi nell'ISR.
+; Solo a 1 warp, senza banner (ui_busy=0) e fuori dal Game Over. Non tocca IX, IY, AF' o ombra.
+mini_pl_isr:
         ld  a, (ui_busy)
+        or  a
+        ret nz
+        ld  a, (game_over)
         or  a
         ret nz
         ld  a, (warps_left)
         dec a
         ret nz
+        ld  a, (ticks)
+        rrca                    ; Carry = bit 0 (alterna ogni frame @ 50 Hz)
         ld  a, (planet)
-        call get_pl_mini        ; HL = 8 byte bitmap
+        ld  hl, planets_sm
+        jr  nc, dcp_go
+        add a, 6                ; offset in pl_attr2 (subito dopo pl_attr)
+        ld  hl, planets_sm2
+dcp_go: push af                 ; salva indice colore (planet o planet+6)
+        push hl
+        ld  a, (planet)
+        add a, a
+        add a, a
+        add a, a
+        ld  e, a
+        ld  d, 0
+        pop hl
+        add hl, de
         ld  de, $486F           ; col 15, riga 11 (stessa cella, basta inc d!)
         ld  b, 8
 dcp_lp: ld  a, (hl)
@@ -337,8 +358,8 @@ dcp_lp: ld  a, (hl)
         inc hl
         inc d
         djnz dcp_lp
-        ld  a, (planet)
-        call get_pl_attr
+        pop af
+        call get_pl_attr_a
         ld  ($596F), a          ; attributo cella (col 15, riga 11)
         ret
 uhr_put:
@@ -585,6 +606,14 @@ sr_arrival:     db 32, 48, 0, 255
                 db $FF
 
 pl_attr:        db $45, $05, $46, $05, $42, $41
+pl_attr2:       db $41, $47, $47, $42, $46, $44  ; colori secondari (maschera buchi interni)
+planets_sm2:    ; 6 maschere 8x8 esatte dei buchi interni di src/planets_sm.bin
+        db $00, $04, $28, $00, $30, $42, $00, $00 ; neptune (blu)
+        db $00, $00, $08, $14, $28, $10, $00, $00 ; uranus  (bianco)
+        db $00, $00, $00, $10, $08, $00, $00, $00 ; saturn  (bianco)
+        db $00, $24, $3C, $04, $34, $00, $00, $00 ; jupiter (rosso)
+        db $00, $00, $34, $08, $60, $20, $08, $00 ; mars    (giallo)
+        db $00, $0C, $58, $10, $4C, $72, $24, $00 ; earth   (verde)
 pl_short:       db "NEPTURANSATUJUPIMARSEART"
 pl_abbr:        db "NEPURASATJUPMAREAR"
 pl_lens:        db 7, 6, 6, 7, 4, 5

@@ -32,6 +32,7 @@ isr:    push af
         ld  a, (ay_enabled)     ; il driver non tocca IX, IY e registri ombra
         or  a
         call nz, ay_update
+        call mini_pl_isr        ; alterna minipianeta centrale a 50 Hz fissi (anche se si saltano frame)
         pop hl
         pop de
         pop bc
