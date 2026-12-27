@@ -131,15 +131,15 @@ ubc_lp: ld  hl, (ub_x)
         djnz ubc_lp
         ret
 
-; Carry = 1 solo se (B, C) cade nella finestra banner riga 11, col 7..24 (x=56..199, y=88..95)
+; Carry = 1 solo se (B, C) cade nella finestra banner riga 11, col 5..25 (x=40..207, y=88..95)
 sh_chk_r11_x:
         ld  a, c
         sub 88
         cp  8
         ret nc
         ld  a, b
-        sub 56
-        cp  144
+        sub 40
+        cp  168
         ret
 
 ; Input: B = anticipo angolare stimato. Output: C = ship_turn * B

@@ -653,10 +653,15 @@ clr_cell:
         ld  a, l
         add a, 32
         ld  l, a
-        ret c
+        jr  c, cc_ovf
         ld  a, h
         sub 8
         ld  h, a
+        ret
+cc_ovf: ld  a, h
+        cp  $58                 ; oltre y=191: punta alla ROM ($00xx) per non azzerare gli attributi!
+        ret nz
+        ld  h, 0
         ret
 
 ; A colonne da azzerare da E, D righe da EN_OY. Conserva BC
@@ -779,6 +784,44 @@ ppa_fill:
         inc l
         djnz ppa_fill
         ret
+
+; Chance Stage: emette 10 flotte x 4 = 40 navicelle (max 2 in volo) riusando i 4 slot
+ss_chance:
+        ld  hl, sq_entered
+        ld  a, (hl)
+        cp  CHANCE_SQUADS
+        ret nc
+        ld  b, a
+        ld  a, c
+        cp  2
+        ret nc
+        ld  a, b
+        and 3
+        ld  b, a
+        inc a
+        ld  c, a
+        ld  a, (sq_flying)
+ssc_sh: rrca
+        dec c
+        jr  nz, ssc_sh
+        ret c                   ; slot B ancora in volo: aspetta
+        inc (hl)                ; sq_entered++
+        ld  hl, sq_turn
+        inc (hl)                ; varia traiettoria fra le 10 flotte
+        ld  a, b
+        rrca
+        ld  l, 0
+        rr  l
+        and 1
+        add a, high enemies
+        ld  h, a
+        ld  de, EN_SIZE
+        ld  c, SQUAD_N
+ssc_rs: ld  (hl), ST_OUT
+        add hl, de
+        dec c
+        jr  nz, ssc_rs
+        jp  sse_ext
 
         ds ($100 - ($ and $FF)) and $FF
 rows3d:         ROWS3 inc       ; 65 byte

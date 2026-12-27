@@ -9,10 +9,10 @@
         jp  planet_arrival      ; SLOT0 + 3
         jp  pa_exh_step         ; SLOT0 + 6
 
-; Transizione pre-flyby (~5.0 s = 252 frame): nave avanza da r=83 a r=21 verso il pianeta,
+; Transizione pre-flyby (~4.4 s = 220 frame): nave avanza da r=83 a r=29 verso il pianeta,
 ; rotazione e sparo attivi, volume melodia in dissolvenza graduale fino al silenzio.
 warp_approach:
-        ld  bc, $5300           ; B = r (83..21), C = contatore 0..3 (63*4 = 252 fr)
+        ld  bc, $5300           ; B = r (83..29), C = contatore 0..3 (55*4 = 220 fr)
 wa_lp:  push bc
         call wait_vblank
         ld  a, 5
@@ -90,7 +90,7 @@ wa_p1:  ld  a, (ship_pos)
         ld  c, 0
         dec b
         ld  a, b
-        cp  20                  ; 21 - 1 (vicino al minipianeta centrale!)
+        cp  28                  ; 29 - 1 (termina 8 px prima del minipianeta centrale)
         jp  nz, wa_lp
         ld  a, 15               ; garantisce silenzio completo a fine approccio
         ld  (ay_att + 1), a
@@ -458,7 +458,7 @@ pee_got:
         push hl
         call random
         and 15
-        add a, 48               ; ttl 48..63 (~0.96..1.26 s, 6..8 finestre da 8 frame)
+        add a, 48 + 6           ; 6 fr (~4 px) invisibile + ttl 48..63 (~0.96..1.26 s)
         pop hl
         ld  (hl), a
         inc hl
@@ -539,7 +539,7 @@ pee_yok:
         inc hl
         ld  (hl), 0             ; mask
         inc hl
-        ld  (hl), 8             ; on_len iniziale = 8/8 (accesa piena nella prima finestra)
+        ld  (hl), $80 | 6       ; bit 7 = delay 6 fr (~4 px) invisibile prima della gestione normale
         ret
 
 pa_exh_step:
@@ -575,7 +575,15 @@ pes_noc:
         ld  (hl), a             ; nuovo ttl
         jp  z, pes_nxt
         ; Ogni 8 frame (ttl & 7 == 7) ricalcola on_len = clamp((ttl>>3) + (rand&3 - 1), 0, 8)
+        ; (saltato finche' bit 7 di on_len e' attivo = fase iniziale invisibile)
         ld  c, a                ; C = nuovo ttl
+        push hl
+        ld  de, 8
+        add hl, de
+        bit 7, (hl)
+        pop hl
+        jr  nz, pes_dc_ok
+        ld  a, c
         and 7
         cp  7
         jr  nz, pes_dc_ok
@@ -664,16 +672,25 @@ pes_vx: add a, e
         ld  a, b
         cp  255
         jr  nc, pes_kill
-        ; Controlla duty cycle nella finestra di 8 frame: accesa solo se (ttl & 7) < on_len
+        ; Controlla delay iniziale (bit 7) e duty cycle nella finestra di 8 frame
         pop hl
         push hl
-        ld  a, (hl)             ; ttl
-        and 7
-        ld  e, a                ; E = posizione 0..7 nella finestra
         push hl
         ld  de, 8
         add hl, de
-        ld  d, (hl)             ; D = on_len (0..8)
+        ld  d, (hl)             ; D = on_len (0..8) o $80|delay
+        bit 7, d
+        jr  z, pes_vis_dc
+        dec d
+        ld  a, d
+        and $7F
+        jr  nz, pes_dly_st
+        ld  d, 8                ; fine delay: torna alla gestione normale (8/8 visibile)
+pes_dly_st:
+        ld  (hl), d
+        pop hl
+        jr  pes_nxt
+pes_vis_dc:
         pop hl
         ld  a, (hl)
         and 7

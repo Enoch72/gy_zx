@@ -28,6 +28,8 @@ OBJ_SPR         equ $5C00       ; satellite e asteroide espansi (1000 byte, al p
 SQUADS          equ 4           ; squadriglie per livello
 SQUAD_N         equ 4           ; navicelle per squadriglia
 MAX_ENEMIES     equ SQUADS * SQUAD_N
+CHANCE_SQUADS   equ 10          ; Chance Stage: 10 flotte x 4 = 40 navicelle
+CHANCE_N        equ CHANCE_SQUADS * SQUAD_N
 SPAWN_GAP       equ 12          ; frame fra due navicelle (piu' separazione tra sprite)
 SQUAD_GAP       equ 30          ; frame fra due partenze
         if defined STRESS
@@ -40,7 +42,7 @@ SQUADS_FLY      equ 2           ; e dopo, quando sono entrate tutte
 R_MED           equ 32          ; da questo raggio la navicella e' media
 R_BIG           equ 58          ; e da questo grande
 R_ENTRY         equ 116         ; raggio da cui entrano (ENTRY_R in gen_data.py)
-CLIP_Y          equ 178         ; da questa riga in poi una navicella grande esce dallo schermo
+CLIP_Y          equ 176         ; da riga 22 in poi usa place_clip (evita attr riga 24 in $5B00!)
 FIRE_DELAY      equ 14          ; ripetizione tenendo premuto SPAZIO (-1/3 freq)
 LIVES           equ 3
 SHIP_R          equ 84          ; raggio dell'anello della nave
@@ -280,7 +282,7 @@ nce_lp: push bc
         ld  de, $4871           ; riga 11, col 17 (due cifre centinaia)
         call print_dec
         call ay_sfx_clink
-        ld  b, 6                ; ~0.12 s per step (stelle e proiettili attivi, riga 11 protetta)
+        ld  b, 4                ; ~0.08 s per step (0000..4000 in ~3.2 s)
 nce_wt: push bc
         call wait_vblank
         call read_input
@@ -298,14 +300,14 @@ nce_wt: push bc
         inc c
         jr  nce_lp
 nce_done:
-        cp  MAX_ENEMIES
+        cp  CHANCE_N
         jr  nz, nce_wait
-        ld  a, 20               ; +2000 pt PERFECT!
+        ld  a, 100 - CHANCE_N   ; +6000 pt -> totale Chance Stage 10000 pt (4000 + 6000)
         call add_score
         call ay_sfx_planet
         call clear_warp_banner
         ld  hl, txt_perfect
-        ld  bc, $0C0B           ; col 12, riga 11 ("PERFECT!")
+        ld  bc, $050B           ; col 5, riga 11 ("PERFECT ! 10000 PTS !")
         ld  a, $44              ; verde brillante
         call print_at
 nce_wait:

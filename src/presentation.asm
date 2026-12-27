@@ -1015,6 +1015,7 @@ chk_squad_bonus:
         jr  z, csb_norm
         ld  hl, chance_kills
         inc (hl)
+        ret                     ; niente bonus squadriglia nel Chance Stage (PERFECT totale = 10000)
 csb_norm:
         ld  c, (ix+EN_SQUAD)
         ld  a, c
@@ -1054,7 +1055,7 @@ show_stage_banner:
 
 txt_chance:     db "CHANCE STAGE", 0
 txt_bonus:      db "BONUS 0000", 0
-txt_perfect:    db "PERFECT!", 0
+txt_perfect:    db "PERFECT ! 10000 PTS !", 0
 
 ; Suono evidente di vita extra (1UP): sfx_mode=3 (+1 ottava su ay_lvl_notes, 48 fr)
 ay_sfx_1up:
@@ -1142,8 +1143,8 @@ r11_agate:
         cp  $48
         jr  nz, sar_no
         ld  a, l
-        sub $67                 ; riga 11, sole colonne 7..24 ($67..$78)
-        cp  18
+        sub $65                 ; riga 11, colonne 5..25 ($65..$79, 21 char: "PERFECT ! 10000 PTS !")
+        cp  21
         jr  nc, sar_no
         pop af
         scf
@@ -1191,24 +1192,20 @@ bcc_end:
         cp  BAR_END + 10        ; 102: spegne la barriera solo dopo che l'arco ha attraversato r=84
         ccf
         ret
-; Decide EN_OVER per un'entrata iniziale dal pianeta/centro (Terra=5 -> 100% attacco attivo)
-sse_pick_ov:
+; Decide ingresso iniziale dal centro/pianeta (Carry=1) o dall'esterno (Carry=0)
+; Terra (planet>=5) -> 100% dal centro; tutti i primi ingressi restano innocui (EN_OVER=1)
+sse_pick_ctr:
         ld  a, (planet)
         cp  5
-        jr  nc, spo_atk         ; Terra: 100% collisione attiva
+        ccf
+        ret c                   ; Terra: 100% dal centro
         ld  l, a
         ld  h, 0
         ld  de, atk_prob
         add hl, de
         ld  c, (hl)
         call random
-        cp  c
-        jr  c, spo_atk
-        ld  a, 1                ; non attacca: vola sopra la nave
-        jr  spo_st
-spo_atk:
-        xor a                   ; attacca: collisione attiva fin dall'uscita!
-spo_st: ld  (la_ov+3), a
+        cp  c                   ; Carry=1 se random < atk_prob[planet]
         ret
 atk_prob:
         db 32, 64, 128, 192, 224 ; ~12%, 25%, 50%, 75%, 88% (Terra=5 -> 100%)

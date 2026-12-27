@@ -430,3 +430,19 @@ go_step:
         ld  a, $46              ; giallo brillante (redraw incondizionato sopra oggetti)
         jp  print_at
 txt_over:       db "GAME OVER", 0
+
+; Nasconde i generatori della barriera fuori da 3 <= y <= 188: evita overflow
+; di OB_STEP_DN / clr_cell in $5800 (attributi impossibili) e di or_place in $5B00/$5C00
+bao_place:
+        push hl
+        call polar
+        pop hl
+        ld  (ix+EN_X), b
+        ld  (ix+EN_Y), c
+        ld  a, c
+        sub 3
+        cp  184                 ; 3 <= y <= 186 -> top_y in 0..183 (7 righe in 0..189, attr in righe 0..23)
+        jp  nc, clear_old
+        xor a
+        ld  (pl_flip), a
+        jp  po_after_polar

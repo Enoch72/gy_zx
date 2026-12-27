@@ -646,7 +646,12 @@ ie_ring:
         cp  MAX_ENEMIES
         jr  nz, ie_loop
         ld  (alive_n), a
-        xor a
+        ld  a, (chance_mode)
+        or  a
+        jr  z, ie_nc
+        ld  a, CHANCE_N         ; Chance Stage: 10 flotte x 4 = 40 navicelle
+        ld  (alive_n), a
+ie_nc:  xor a
         ld  (sq_entered), a
         ld  (sq_flying), a
         ld  (sq_turn), a
@@ -671,6 +676,9 @@ ss_cnt: rrca
         jr  nc, ss_c
         inc c
 ss_c:   djnz ss_cnt
+        ld  a, (chance_mode)
+        or  a
+        jp  nz, ss_chance       ; Chance Stage: 10 flotte x 4 = 40 navicelle
         ld  a, (sq_entered)
         cp  SQUADS
         jr  nc, ss_attack
@@ -698,28 +706,13 @@ ss_ent_go:
         endif
         ld  hl, sq_entered
         inc (hl)
-        ld  a, (chance_mode)
-        or  a
-        jr  nz, sse_ext         ; chance stage: solo esterni
-        ld  a, (warps_left)
-        cp  3
-        jr  nc, sse_ext         ; warp 3: solo esterni
-        cp  2
-        jr  nz, sse_w1
-        bit 0, b                ; warp 2: 50/50 (squadriglie 1, 3 dal centro)
-        jr  z, sse_ext
-        jr  sse_ctr
-sse_w1: ld  a, b                ; warp 1: 75% dal centro (squadriglie 1, 2, 3)
-        or  a
-        jr  z, sse_ext
+        call sse_pick_ctr       ; Carry=1 -> dal centro (100% Terra), 0 -> dall'esterno
+        jr  nc, sse_ext
 sse_ctr:
-        call sse_pick_ov        ; imposta la_ov+1 (0=attacco attivo, 1=EN_OVER; Terra=100%)
         ld  de, attack_list
         ld  a, 16               ; parte dal pianeta/centro
         jr  sse_go
 sse_ext:
-        ld  a, 1
-        ld  (la_ov+3), a        ; entrata esterna: sempre EN_OVER = 1
         ld  de, entry_list
         ld  a, R_ENTRY          ; parte dall'esterno (116)
 sse_go: ld  (la_er+1), a
@@ -801,7 +794,7 @@ la_wq:  ld  (sq_wait), a
         ld  a, c
         cp  ST_OUT
         jr  nz, la_gap
-la_ov:  ld  (ix+EN_OVER), 1     ; 1 = sorvola la nave, 0 = attacco (collisione attiva)
+        ld  (ix+EN_OVER), 1     ; primo ingresso (esterno o centro): sempre innocuo
 la_er:  ld  a, R_ENTRY
         ld  (ix+EN_R+1), a
         cp  R_ENTRY

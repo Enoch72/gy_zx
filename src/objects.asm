@@ -559,7 +559,7 @@ ba_one:
         cp  R_MED
         jr  c, bao_sz
         ld  hl, ob_bar7
-bao_sz: call place_object
+bao_sz: call bao_place
         jp  test_shots
 
 ; Ripristina l'attributo magenta ($43) dell'emettitore IX dopo le scintille dell'arco
@@ -749,6 +749,7 @@ place_flip:
         pop hl
         ld  (ix+EN_X), b
         ld  (ix+EN_Y), c
+po_after_polar:
         ld  a, c
         sub (hl)
         ld  c, a
