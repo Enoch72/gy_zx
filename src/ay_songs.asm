@@ -16,6 +16,16 @@ ay_songs:
         db 0
         db 11, low bz_no_drums  ; ~165-170 BPM, senza percussioni
         dw 512
+; Brano 1: Chance Stage (bonus vivace e leggero, 128 passi in loop)
+        dw SONG_CHANCE_DATA
+        dw env_bass
+        db 0
+        dw env_pluck
+        db 0
+        dw env_pluck
+        db 0
+        db 10, low bz_no_drums  ; Gyruss Bonus Stage autentico (~150 BPM, 256 passi)
+        dw 256
 AY_SONG_SIZE    equ 15          ; ay_set_song moltiplica per 15
 ay_songs_end:                   ; deve restare nella stessa pagina
 

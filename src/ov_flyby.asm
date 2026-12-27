@@ -251,13 +251,9 @@ pa_wait:
         ld  a, 1
         ld  (sma_active), a     ; protegge mappa solare dalle stelle verticali
         call ov_ui_load
-        call OV_UI + 6          ; solar_map_anim: mappa solare e freccia (convive in SLOT0+$600)
+        call OV_UI + 6          ; solar_map_anim: mappa solare, freccia e avvio chance_song_start
         xor a
         ld  (sma_active), a
-        call ay_vol_init        ; dopo il pianeta la musica riparte dallo step 174 a -6 dB
-        ld  a, 49
-        ld  (music_sub), a
-        xor a
         ld  (star_clip), a
         ld  (ui_busy), a
         jp  cls_and_stars

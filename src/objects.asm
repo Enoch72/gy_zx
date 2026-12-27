@@ -10,8 +10,8 @@
 ; =====================================================================
 SAT_R           equ 26          ; raggio base dei satelliti (-16 px indietro)
 SAT_GAP         equ 28          ; distanza angolare fra i 3 satelliti
-SAT_WAIT        equ 140         ; attese in unita' di 4 frame
-SAT_MIN         equ 70          ; minimo per sat_timer
+SAT_WAIT        equ 96          ; attese in unita' di 4 frame (Nettuno 7.7..10.2 s)
+SAT_MIN         equ 36          ; minimo per sat_timer (Terra 2.9..5.4 s)
 SAT_STAY        equ 125         ; 125 * 4 frame = 500 frame = 10 secondi
 AST_WAIT        equ 95
 AST_MIN         equ 35
@@ -159,9 +159,17 @@ sa_loop:
         ld  a, (sat_exit)
         or  a
         jr  z, sa_osc
-        ; Fase di uscita: corrono verso l'esterno e colpiscono la nave se ci si scontrano
+        ; Fase di uscita lenta: orbita e oscillazione mantenute, raggio cresce +1 ogni 2 frame (+25 px/s)
+        ld  a, (ob_tick)
+        and 1
+        jr  nz, sa_ex_chk
+        inc (ix+EN_RESTR)       ; raddoppiata rispetto a prima (+1 ogni 4 frame)
+        ld  a, (ticks)
+        rrca
+        jr  c, sa_ex_chk
+        inc (ix+EN_RESTA)       ; leggera orbita lenta mentre escono
+sa_ex_chk:
         ld  a, (ix+EN_R+1)
-        add a, 2
         cp  BAR_END
         jr  c, sa_ex_in
         ld  (ix+EN_STATE), 0
@@ -170,19 +178,12 @@ sa_loop:
         dec c
         jp  sa_next
 sa_ex_in:
-        ld  (ix+EN_R+1), a
-        ld  d, a
-        ld  e, (ix+EN_A+1)
         sub SHIP_R - 8
         cp  16
-        jr  nc, sa_ex_drw
-        push de
+        jr  nc, sa_osc
         ld  c, 6
         call near_ship
         call c, hit_ship
-        pop de
-sa_ex_drw:
-        jr  sa_pos_ok
 
 sa_osc:
         ; Oscillazione armonica fluida e indipendente intorno a (EN_RESTR, EN_RESTA)
@@ -276,9 +277,13 @@ sa_next:
         jr  update_asteroid
 
 ; Input: A = base wait, B = min wait -> A = max(min, base - planet*12) + (random & 31)
+; Dopo aver completato la Terra (after_earth=1), resta fisso al massimo (min + random&31)
 obj_wait:
         push bc
         ld  c, a
+        ld  a, (after_earth)
+        or  a
+        jr  nz, ow_min_pop
         ld  a, (planet)
         add a, a                ; *2
         add a, a                ; *4
@@ -298,6 +303,9 @@ ow_ok:  ld  b, a
         and 31
         add a, b
         ret
+ow_min_pop:
+        pop bc
+        jr  ow_min
 
 ; Predice l'angolo futuro della nave amica (B = anticipo da tempo volo, jitter ±8)
 aim_predict:
@@ -469,7 +477,7 @@ ba_ac:  add a, 3
         add hl, de
         ld  (bar_r), hl
         ld  a, h
-        cp  BAR_END + 4         ; lascia completare la collisione col raggio mentre esce
+        cp  BAR_END + 14        ; 106: lascia il centro dell'arco (r*cos 33.75°) raggiungere la nave (r=84)!
         jr  nc, bar_off
 
         ld  ix, bar1
@@ -590,6 +598,13 @@ ba_attr:
 
 ; --- Arco elettrico tra bar1 e bar2 ---
 update_beam:
+        ld  a, (sat_state)      ; se ci sono satelliti visibili, dimezza frequenza arco (25 Hz)
+        or  a
+        jr  z, ub_go
+        ld  a, (frame)
+        and 1
+        ret nz
+ub_go:
         call clear_beam
         ld  a, (bar1+EN_X)
         ld  c, a
@@ -841,10 +856,35 @@ ds_frm: add a, a                ; *2
         pop de
         xor a
         ld  (pl_flip), a
+        ; Flag same-cell+same-color prima di dsh_place (evita scritture attributi ridondanti)
+        ld  a, (ix+EN_OCOL)
+        cp  b
+        jr  nz, ds_dc
+        ld  a, (ix+EN_OY)
+        xor c
+        and $F8
+        jr  nz, ds_dc
+        ld  a, (ds_col+1)
+        cp  (ix+EN_ATTR)
+        jr  nz, ds_dc
+        ld  a, 1
+        jr  ds_ds
+ds_dc:  xor a
+ds_ds:  ld  (ds_same+1), a
         call dsh_place          ; shift diretto in VRAM + clear_old/near/far + store
         ld  a, c
         cp  176                 ; evita attributi oltre la riga 23
         ret nc
+ds_same:
+        ld  a, 0                ; automodificato: 1 = stessa cella e colore -> salta repaint!
+        or  a
+        ret nz
+        ld  a, b                ; evita wrap attributi da col 31 a col 0
+        cp  30
+        ret nc
+        ld  a, (ds_col+1)
+        ld  (ix+EN_ATTR), a
+        ld  a, c
         and $F8
         ld  l, a
         ld  h, $58 / 4

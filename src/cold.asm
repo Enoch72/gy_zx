@@ -12,6 +12,7 @@ new_game:
         xor a
         ld  (level), a
         ld  (planet), a
+        ld  (after_earth), a
         ld  (double), a
         ld  (game_over), a
         ld  (ship_dead), a
@@ -122,65 +123,70 @@ ng_none:
         ld  (bar2+EN_ATTR), a
         ret
 
-; Decompressore tiny-LZ77 (28 B): HL = src compressa, DE = dst
-;   ctrl 0 = fine; 1..127 = letterali; 128..255 = len=(ctrl-125), dist=(next+1)
+; Decompressore ZX0 (compatibile con tools/zx0.py): HL = src compressa, DE = dst
 lz77_unpack:
-        ld  a, (hl)
-        inc hl
+zx0_unpack:
+        xor a
+        ld  (zx_cnt), a
+        ld  (zx_off+1), a
+        inc a
+        ld  (zx_off), a         ; last_off = 1
+zx_lit: call zx_elias           ; length >= 1 in BC
+        ldir
+        call zx_bit
+        jr  c, zx_new           ; bit 1 -> new offset
+zx_rep: call zx_elias           ; bit 0 -> repeat last_off
+zx_cpy: push hl                 ; salva src
+        push de                 ; salva dst
+        ld  hl, (zx_off)
+        ex  de, hl              ; HL = dst, DE = last_off
         or  a
-        ret z
-        jp  m, lzu_mat
-        ld  b, 0
-        ld  c, a
+        sbc hl, de              ; HL = dst - last_off
+        pop de                  ; DE = dst
         ldir
-        jr  lz77_unpack
-lzu_mat:
-        sub 125
-        ld  c, a
-        ld  b, 0
+        pop hl                  ; ripristina src
+        call zx_bit
+        jr  nc, zx_lit          ; bit 0 -> literals
+zx_new: call zx_elias           ; BC = msb (1..256; 256 -> B=1, C=0)
+        ld  a, b
+        or  a
+        ret nz                  ; msb == 256 -> EOF
+        dec c
+        ld  b, c                ; high(offset - 1)
+        ld  c, (hl)             ; low(offset - 1)
+        inc hl
+        inc bc                  ; BC = offset
+        ld  (zx_off), bc
+        call zx_elias           ; BC = len - 1
+        inc bc                  ; BC = len (>= 2)
+        jr  zx_cpy
+zx_elias:
+        ld  bc, 1
+zxe_lp: call zx_bit
+        ret c
+        call zx_bit
+        rl  c
+        rl  b
+        jr  zxe_lp
+zx_bit: ld  a, (zx_cnt)
+        dec a
+        jp  p, zxb_ok
         ld  a, (hl)
         inc hl
-        push hl
-        cpl
-        ld  l, a
-        ld  h, $FF
-        add hl, de
-        ldir
-        pop hl
-        jr  lz77_unpack
+        ld  (zx_cur), a
+        ld  a, 7
+zxb_ok: ld  (zx_cnt), a
+        ld  a, (zx_cur)
+        add a, a
+        ld  (zx_cur), a
+        ret
+zx_cnt: db 0
+zx_cur: db 0
+zx_off: dw 1
 
 ; Flyby precalcolato a 50 Hz in 8.8 (velocita' ~0.65 px/fr, 50% piu' lento, ampio margine dal pianeta).
 ; Ogni segmento usa la tangente esatta dell'angolo quantizzato ship_pos!
-; Carry = 1 se indirizzo VRAM HL e' sulla riga 11 ($4860..$4F7F) mentre c'e' un banner
-; r11_agate e' patchato 1x/frame da sync_row11_guard: $C9 (ret) = off (36 T), $00 (nop) = on
-sh_addr_row11:
-        or  a                   ; Carry=0
-r11_agate:
-        ret                     ; patchato a nop ($00) quando banner attivo
-        push af
-        ld  a, h
-        and $F8
-        cp  $48
-        jr  nz, sar_no
-        ld  a, l
-        sub $67                 ; riga 11, sole colonne 7..24 ($67..$78)
-        cp  18
-        jr  nc, sar_no
-        pop af
-        scf
-        ret
-sar_no: pop af
-        or  a
-        ret
-sa_spring:
-        ld  l, a
-        rla
-        sbc a, a
-        ld  h, a
-        add hl, hl
-        add hl, hl
-        add hl, hl
-        ret
+; sh_addr_row11, sa_spring, dsh_pose spostate in presentation.asm (RAM veloce, zero ULA contention!)
 
 ; Helper di solar_map_anim (in cold.asm): cancella freccia su riga 13 e attende
 sma_blank:
@@ -243,16 +249,184 @@ ay_vol_init:
         ld  hl, 173             ; primo avanzamento -> step 174
         ld  (music_step), hl
         ret
-; Input: A = L = ship_pos (0..127). Imposta pl_flip e ritorna HL = entry ship_tab (4 B)
-dsh_pose:
-        sub 33                  ; meta' bassa (posti 33-95): dal basso in alto
-        cp  63
-        sbc a, a
-        ld  (pl_flip), a
-        ld  h, 0
-        add hl, hl
-        add hl, hl
-        ld  a, h
-        add a, high ship_tab
-        ld  h, a
+
+; --- Routine fredde spostate da sprites.asm / points.asm / presentation.asm ---
+show_warp_banner:
+        ld  a, (warps_left)
+        dec a
+        ld  a, 10               ; "X WARP TO "
+        jr  z, swb_len
+        inc a                   ; "X WARPS TO "
+swb_len:
+        push af
+        ld  a, (planet)
+        call pl_name_len
+        pop af
+        add a, c
+        ld  c, a
+        ld  a, 32
+        sub c
+        srl a
+        ld  b, a
+        ld  c, 11
+        push bc
+        call char_vram
+        ld  a, (warps_left)
+        add a, '0'
+        push af
+        call print_char
+        pop af
+        cp  '1'
+        ld  hl, txt_warp1
+        jr  z, swb_p
+        ld  hl, txt_warps
+swb_p:  call print
+        pop bc
+        ld  a, e
+        and 31
+        ld  d, a
+        ld  e, c
+        sub b
+        push de
+        ld  d, a
+        ld  e, 1
+        ld  a, $45
+        call set_attr_rect
+        pop bc
+        ld  a, (planet)
+        jp  print_pl_name
+
+clear_warp_banner:
+        ld  b, 0
+        ld  c, 88
+        ld  d, 32
+        ld  e, 8
+        jp  clear_box
+
+objs_wait_init:
+        ld  a, SAT_WAIT
+        ld  b, SAT_MIN
+        call obj_wait
+        ld  (sat_timer), a
+        ld  a, AST_WAIT
+        ld  b, AST_MIN
+        call obj_wait
+        ld  (ast_timer), a
+        ld  a, BAR_WAIT
+        ld  b, BAR_MIN
+        call obj_wait
+        ld  (bar_timer), a
         ret
+
+ts_noay_msg:
+        ld  a, (ay_enabled)
+        or  a
+        ret nz
+        ld  hl, txt_noay
+        ld  bc, $0913
+        ld  a, $42
+        jp  print_at
+txt_noay:       db "AY RECOMMENDED", 0
+
+nce_rst_mus:
+        call sync_row11_guard
+        xor a                   ; ricarica Toccata (brano 0) dopo il Chance Stage
+        call ay_set_song
+        ld  a, 49
+        ld  (music_sub), a
+        ret
+
+chance_song_start:
+        ld  a, 1                ; carica brano 1: Chance Stage
+        call ay_set_song
+        ld  a, 4                ; volume chiaro e bilanciato per il Bonus Stage autentico
+        ld  (ay_att + 1), a
+        xor a
+        ld  (music_step), a
+        ld  (music_step + 1), a
+        ld  (music_sub), a
+        ret
+
+SONG_CHANCE_DATA:
+        incbin "chance_song.lz"
+
+points_init:
+        xor a
+        ld  hl, exp_recs
+        ld  de, exp_recs + 1
+        ld  bc, EXP_N * EXP_SIZE - 1
+        ld  (hl), a
+        ldir
+        ld  ix, points
+        ld  b, STARS_N
+pi_loop:
+        push bc
+        ld  a, b
+        add a, a
+        add a, a
+        add a, 14
+        ld  b, a
+        call random
+        call new_star
+        ld  de, PT_SIZE
+        add ix, de
+        pop bc
+        djnz pi_loop
+        ret
+
+; --- Game Over in contesa: SLOT0 resta intatto, anima TUTTI gli oggetti a video ---
+main_over_ui:
+        ld  ix, ship_rec        ; cancella lo sprite della nave prima del GAME OVER
+        call clear_old
+        call game_over_screen
+        call ay_fade_out
+        call cls_and_stars
+        call ov_ui_load         ; carica overlay UI solo quando serve title_screen
+        jp   OV_UI
+
+game_over_screen:
+        ld  b, 50
+go_wait:
+        push bc
+        call go_step
+        pop bc
+        djnz go_wait
+        ld  de, 500
+go_up:  push de
+        call go_step_sp
+        pop de
+        jr  z, go_down
+        dec de
+        ld  a, d
+        or  e
+        jr  nz, go_up
+        ret
+go_down:
+        push de
+        call go_step_sp
+        pop de
+        ret nz
+        dec de
+        ld  a, d
+        or  e
+        jr  nz, go_down
+        ret
+go_step_sp:
+        call go_step
+        ld  a, $7F
+        in  a, ($FE)
+        cpl
+        and 1
+        ret
+go_step:
+        call wait_vblank
+        call update_enemies
+        call update_shots
+        call update_objects
+        call update_points
+        call show_fps
+        ld  hl, txt_over
+        ld  bc, $0B0B           ; col 11, riga 11
+        ld  a, $46              ; giallo brillante (redraw incondizionato sopra oggetti)
+        jp  print_at
+txt_over:       db "GAME OVER", 0

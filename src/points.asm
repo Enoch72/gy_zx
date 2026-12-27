@@ -1,5 +1,5 @@
 ; =====================================================================
-; points.asm - Stelle di sfondo (12) ed esplosioni sprite 15x15 a 2 layer ($46/$42)
+; points.asm - Stelle di sfondo (10, 5/frame) ed esplosioni sprite 15x15 a 2 layer ($46/$42)
 ; =====================================================================
 PT_LIFE         equ 0           ; 0 = libero
 PT_X            equ 1           ; 8.8
@@ -13,7 +13,7 @@ EXP_N           equ 4           ; max 4 esplosioni simultanee
 EXP_LIFE        equ 18          ; 18 frame @ 50 Hz = 0.36 s (+50%)
 EXP_SIZE        equ 5           ; +0 life, +1 col, +2 top_y, +3 top_x, +4 prev_frame ($FF=nessuno)
 
-; Aggiorna le esplosioni sprite e un mezzo gruppo di stelle (6 stelle per frame)
+; Aggiorna le esplosioni sprite e un mezzo gruppo di stelle (5 stelle per frame)
 update_points:
         call sync_row11_guard
         call update_exp
@@ -44,7 +44,7 @@ up_step:
         dec a
         ld  (ix+PT_LIFE), a
         jp  z, up_dead
-        ld  l, (ix+PT_VX)
+        ld  l, (ix+PT_VX)       ; carica VX/VY in HL/DE tramite push ix / pop hl (risparmia IX)
         ld  h, (ix+PT_VX+1)
         ld  e, (ix+PT_VY)
         ld  d, (ix+PT_VY+1)
@@ -88,17 +88,28 @@ up_move:
 up_twk: ld  a, (ticks)
         add a, ixl
         and 15
-        jr  z, up_skip
+        jp  z, up_skip
         ld  b, (ix+PT_X+1)
         ld  c, (ix+PT_Y+1)
         call sh_chk_row11
-        jr  c, up_done
+        jp  c, up_done
         ld  a, (star_clip)
         or  a
         jr  z, up_vis
         call check_star_rects
-        jr  c, up_skip
-up_vis: call plot_addr          ; DE = indirizzo, A = maschera
+        jp  c, up_skip
+up_vis: ; plot_addr inlined (risparmia call/ret = 27 T/stella)
+        ld  h, high Y_LO
+        ld  l, c
+        ld  a, (hl)
+        inc h
+        ld  d, (hl)
+        ld  h, high X_OFF
+        ld  l, b
+        or  (hl)
+        ld  e, a
+        inc h
+        ld  a, (hl)
         cp  (ix+PT_HIST+2)
         jr  nz, up_draw
         ld  c, a
@@ -112,6 +123,28 @@ up_vis: call plot_addr          ; DE = indirizzo, A = maschera
         jr  z, up_done
 up_draw:
         ld  c, a
+        ; Fast-path stessa cella 8x8: salta ue_attr_white, up_emp e riscrittura $41!
+        ld  h, (ix+PT_HIST+1)
+        ld  a, h
+        or  a
+        jr  z, up_chg           ; nessuna stella precedente
+        ld  l, (ix+PT_HIST)
+        ld  a, l
+        cp  e
+        jr  nz, up_chg
+        ld  a, h
+        xor d
+        and $F8
+        jr  nz, up_chg
+        ; Stessa cella 8x8: cancella solo il vecchio pixel (senza toccare attributi!)
+        call sh_addr_row11
+        jr  c, up_plot
+        ld  a, (ix+PT_HIST+2)
+        cpl
+        and (hl)
+        ld  (hl), a
+        jr  up_plot
+up_chg:
         call pt_erase
         ; Colora la stella in blu + BRIGHT ($41) se la cella e' bianca ($47) o vuota
         ld  h, d
@@ -128,18 +161,18 @@ up_draw:
         jr  z, up_col
         cp  $41
         jr  z, up_plot
-        push hl                 ; controlla se la cella 8x8 e' davvero vuota (8 scanline == 0)
+        push hl                 ; controlla se la cella 8x8 e' davvero vuota (unroll 8 scanline)
         ld  a, d
         and $F8
         ld  h, a
         ld  l, e
         xor a
-        ld  b, 8
-up_emp: or  (hl)
-        jr  nz, up_ne           ; early exit appena trova una scanline non vuota
+        rept 7
+        or  (hl)
         inc h
-        djnz up_emp
-up_ne:  pop hl
+        endm
+        or  (hl)
+        pop hl
         or  a
         jr  nz, up_plot
 up_col: ld  (hl), $41
@@ -216,30 +249,6 @@ new_star:
         add a, 96
         ld  (ix+PT_Y), l
         ld  (ix+PT_Y+1), a
-        ret
-
-points_init:
-        xor a
-        ld  hl, exp_recs
-        ld  de, exp_recs + 1
-        ld  bc, EXP_N * EXP_SIZE - 1
-        ld  (hl), a
-        ldir
-        ld  ix, points
-        ld  b, STARS_N
-pi_loop:
-        push bc
-        ld  a, b                ; vite sfalsate, cosi' non escono tutte insieme
-        add a, a
-        add a, a
-        add a, 14
-        ld  b, a
-        call random
-        call new_star
-        ld  de, PT_SIZE
-        add ix, de
-        pop bc
-        djnz pi_loop
         ret
 
 ; Avvia un'esplosione sprite 15x15 centrata in (B=x, C=y). Conserva IX
@@ -362,8 +371,47 @@ ue_nxt: ld  de, EXP_SIZE
         djnz ue_lp
         ret
 
-; Disegna/cancella 6 particelle del layer A (0..7) con OR / AND~ pixel a pixel
-; Input: A = frame_idx (0..7), E = 0 erase / 1 draw, IX = exp_rec
+EPB_ONE macro is_draw, tx, ty
+        local sk
+        push hl
+        ld  a, (hl)             ; (dy << 4) | dx
+        ld  c, a
+        and 15
+tx:     add a, 0                ; (automodificato: top_x)
+        ld  b, a
+        ld  a, c
+        rrca
+        rrca
+        rrca
+        rrca
+        and 15
+ty:     add a, 0                ; (automodificato: top_y)
+        cp  192
+        jr  nc, sk
+        ld  c, a
+        ld  h, high Y_LO
+        ld  l, c
+        ld  a, (hl)
+        inc h
+        ld  d, (hl)
+        ld  h, high X_OFF
+        ld  l, b
+        or  (hl)
+        ld  e, a
+        inc h
+        ld  a, (hl)
+        ex  de, hl
+        if is_draw
+        or  (hl)
+        else
+        cpl
+        and (hl)
+        endif
+        ld  (hl), a
+sk:     pop hl
+        inc hl
+        endm
+
 exp_pts_blit:
         ld  b, a
         add a, a                ; *2
@@ -373,107 +421,33 @@ exp_pts_blit:
         ld  b, 0
         ld  hl, exp_raw
         add hl, bc
-        ld  b, 6
-epb_lp: push bc
-        push hl
-        push de
-        ld  a, (hl)             ; (dy << 4) | dx
-        ld  c, a
-        and 15
-        add a, (ix+3)           ; x = top_x + dx
-        ld  b, a
-        ld  a, c
-        rrca
-        rrca
-        rrca
-        rrca
-        and 15
-        add a, (ix+2)           ; y = top_y + dy
-        cp  192
-        jr  nc, epb_sk
-        ld  c, a
-        call plot_addr          ; DE = VRAM, A = maschera
-        pop hl                  ; L = mode (0 erase / 1 draw)
-        push hl
-        dec l
-        jr  z, epb_or
-        cpl
-        ex  de, hl
-        and (hl)
-        ld  (hl), a
-        jr  epb_sk
-epb_or: ex  de, hl
-        or  (hl)
-        ld  (hl), a
-epb_sk: pop de
-        pop hl
-        inc hl
-        pop bc
-        djnz epb_lp
+        ld  a, (ix+2)           ; top_y
+        ld  (ed0y+1), a
+        ld  (ed1y+1), a
+        ld  (ee0y+1), a
+        ld  (ee1y+1), a
+        ld  a, (ix+3)           ; top_x
+        ld  (ed0x+1), a
+        ld  (ed1x+1), a
+        ld  (ee0x+1), a
+        ld  (ee1x+1), a
+        dec e
+        ld  a, 3                ; 3 iterazioni x 2 particelle = 6 particelle
+        jr  nz, epb_er
+epb_dr: ex  af, af'
+        EPB_ONE 1, ed0x, ed0y
+        EPB_ONE 1, ed1x, ed1y
+        ex  af, af'
+        dec a
+        jr  nz, epb_dr
         ret
-
-; Inizializza i timer di satelliti, asteroide e barriera (random + pianeta)
-objs_wait_init:
-        ld  a, SAT_WAIT
-        ld  b, SAT_MIN
-        call obj_wait
-        ld  (sat_timer), a
-        ld  a, AST_WAIT
-        ld  b, AST_MIN
-        call obj_wait
-        ld  (ast_timer), a
-        ld  a, BAR_WAIT
-        ld  b, BAR_MIN
-        call obj_wait
-        ld  (bar_timer), a
+epb_er: ex  af, af'
+        EPB_ONE 0, ee0x, ee0y
+        EPB_ONE 0, ee1x, ee1y
+        ex  af, af'
+        dec a
+        jr  nz, epb_er
         ret
-
-; Se il chip AY non e' stato rilevato al boot, stampa "AY RECOMMENDED" sul titolo (riga 19)
-ts_noay_msg:
-        ld  a, (ay_enabled)
-        or  a
-        ret nz
-        ld  hl, txt_noay
-        ld  bc, $0913           ; col 9, riga 19 (tra controlli e PRESS SPACE)
-        ld  a, $42              ; rosso brillante
-        jp  print_at
-txt_noay:       db "AY RECOMMENDED", 0
-
-; Helper fine Chance Stage (libera chance_end)
-nce_rst_mus:
-        call sync_row11_guard
-        call ay_vol_init        ; riavvia la musica da step 174 (muta)
-        ld  a, 49
-        ld  (music_sub), a
-        ret
-
-; Collisione barriera integra con la nave fino all'uscita (Carry=1 -> bar_off)
-ba_col_chk:
-        ld  a, (bar_r+1)
-        sub SHIP_R - 8
-        cp  20                  ; r in 76..95 (copre anche il passaggio a BAR_END=92)
-        jr  nc, bcc_end
-        ld  a, (ship_pos)
-        add a, a
-        ld  hl, bar_a
-        sub (hl)
-        add a, BAR_HALF + 4
-        cp  (BAR_HALF + 4) * 2 + 1
-        jr  nc, bcc_end
-        call hit_ship
-        ret c
-bcc_end:
-        ld  a, (bar_r+1)
-        cp  BAR_END
-        ccf
-        ret
-
-main_over_ui:
-        call ov_ui_load
-        call OV_UI + 3          ; game_over_screen
-        call ay_fade_out
-        call cls_and_stars
-        jp   OV_UI              ; title_screen
 
 points:         ds STARS_N * PT_SIZE
 exp_raw:        incbin "exp_raw.bin"

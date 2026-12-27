@@ -27,29 +27,29 @@ entry1a:
         db 41
         dw $FF13, $FF06
         db $B1
-        db 55
-        dw $FFD1, $FEBA
-        db $BD
-        db 47
-        dw $FF9E, $00DA
-        db $4C
         db 50
-        dw $FF90, $0166
-        db $4D
+        dw $FFD7, $FE66
+        db $BE
+        db 47
+        dw $FF9E, $FEB9
+        db $B8
+        db 50
+        dw $FF85, $FF00
+        db $AD
         db 0
 entry1b:
         db 41
         dw $FF13, $00FA
         db $4F
-        db 55
-        dw $FFD1, $0146
-        db $43
-        db 47
-        dw $FF9E, $FF26
-        db $B4
         db 50
-        dw $FF90, $FE9A
-        db $B3
+        dw $FFD7, $019A
+        db $42
+        db 47
+        dw $FF9E, $0147
+        db $48
+        db 50
+        dw $FF85, $0100
+        db $53
         db 0
 entry2a:
         db 50
@@ -77,161 +77,161 @@ entry3a:
         db 41
         dw $FF06, $00FA
         db $50
-        db 41
-        dw $FFC2, $FE4B
-        db $BD
+        db 44
+        dw $FFD2, $01D1
+        db $42
         db 47
-        dw $FFD4, $01B4
-        db $43
+        dw $FFB3, $017D
+        db $45
         db 55
-        dw $FF75, $FEBA
-        db $B0
+        dw $FF87, $00E9
+        db $53
         db 0
 entry3b:
         db 41
         dw $FF06, $FF06
         db $B0
-        db 41
-        dw $FFC2, $01B5
-        db $43
+        db 44
+        dw $FFD2, $FE2F
+        db $BE
         db 47
-        dw $FFD4, $FE4C
-        db $BD
+        dw $FFB3, $FE83
+        db $BB
         db 55
-        dw $FF75, $0146
-        db $50
+        dw $FF87, $FF17
+        db $AD
         db 0
 entry_list:
         dw entry0a, entry0b, entry1a, entry1b, entry2a, entry2b, entry3a, entry3b
 attack0a:
-        db 44
-        dw $00AF, $00AF
-        db $1B
+        db 38
+        dw $00D8, $00CA
+        db $1A
         db 35
-        dw $00E9, $0125
-        db $2C
+        dw $00DB, $0125
+        db $2E
         db 44
         dw $0000, $0197
         db $40
         db 35
-        dw $FF34, $00DB
+        dw $FF33, $00DB
         db $56
-        db 58
-        dw $FFA8, $00B1
+        db 52
+        dw $FF9E, $00C5
         db $53
         db 0
 attack0b:
-        db 44
-        dw $00AF, $FF51
-        db $E5
+        db 38
+        dw $00D8, $FF36
+        db $E6
         db 35
-        dw $00E9, $FEDB
-        db $D4
+        dw $00DB, $FEDB
+        db $D2
         db 44
         dw $0000, $FE69
         db $C0
         db 35
-        dw $FF34, $FF25
+        dw $FF33, $FF25
         db $AA
-        db 58
-        dw $FFA8, $FF4F
+        db 52
+        dw $FF9E, $FF3B
         db $AD
         db 0
 attack1a:
-        db 58
-        dw $007C, $00DD
-        db $26
-        db 29
-        dw $00F6, $0161
-        db $2D
+        db 38
+        dw $00D8, $010D
+        db $20
+        db 32
+        dw $00D0, $0190
+        db $32
         db 44
-        dw $0023, $FE2F
-        db $C2
-        db 44
-        dw $FF5D, $FEA3
-        db $B4
-        db 58
-        dw $FFBA, $0058
-        db $5B
+        dw $0017, $01D1
+        db $3F
+        db 38
+        dw $FF51, $0151
+        db $4D
+        db 49
+        dw $FFA2, $009D
+        db $55
         db 0
 attack1b:
-        db 58
-        dw $007C, $FF23
-        db $DA
-        db 29
-        dw $00F6, $FE9F
-        db $D3
+        db 38
+        dw $00D8, $FEF3
+        db $E0
+        db 32
+        dw $00D0, $FE70
+        db $CE
         db 44
-        dw $0023, $01D1
-        db $3E
-        db 44
-        dw $FF5D, $015D
-        db $4C
-        db 58
-        dw $FFBA, $FFA8
-        db $A5
+        dw $0017, $FE2F
+        db $C1
+        db 38
+        dw $FF51, $FEAF
+        db $B3
+        db 49
+        dw $FFA2, $FF63
+        db $AB
         db 0
 attack2a:
-        db 44
-        dw $00DD, $FF51
+        db 38
+        dw $0100, $FF36
         db $E8
+        db 32
+        dw $00C0, $FEC0
+        db $CE
         db 35
-        dw $00B0, $0092
-        db $26
+        dw $FF8B, $FE49
+        db $BA
         db 35
-        dw $FF7C, $01B7
-        db $47
-        db 35
-        dw $0084, $0125
-        db $35
-        db 72
-        dw $FF40, $00D5
-        db $59
+        dw $0075, $FE92
+        db $C7
+        db 58
+        dw $FF12, $FEF7
+        db $A7
         db 0
 attack2b:
-        db 44
-        dw $00DD, $00AF
+        db 38
+        dw $0100, $00CA
         db $18
+        db 32
+        dw $00C0, $0140
+        db $32
         db 35
-        dw $00B0, $FF6E
-        db $DA
+        dw $FF8B, $01B7
+        db $46
         db 35
-        dw $FF7C, $FE49
-        db $B9
-        db 35
-        dw $0084, $FEDB
-        db $CB
-        db 72
-        dw $FF40, $FF2B
-        db $A7
+        dw $0075, $016E
+        db $39
+        db 58
+        dw $FF12, $0109
+        db $59
         db 0
 attack3a:
         db 35
-        dw $00B0, $FFB7
-        db $F5
-        db 72
-        dw $0072, $02C7
+        dw $00CD, $0092
+        db $14
+        db 67
+        dw $0073, $02B0
         db $3B
         db 35
-        dw $002B, $0125
-        db $3D
-        db 72
-        dw $FF4E, $006B
-        db $65
+        dw $001C, $016E
+        db $3E
+        db 55
+        dw $FF17, $00BA
+        db $5F
         db 0
 attack3b:
         db 35
-        dw $00B0, $0049
-        db $0B
-        db 72
-        dw $0072, $FD39
+        dw $00CD, $FF6E
+        db $EC
+        db 67
+        dw $0073, $FD50
         db $C5
         db 35
-        dw $002B, $FEDB
-        db $C3
-        db 72
-        dw $FF4E, $FF95
-        db $9B
+        dw $001C, $FE92
+        db $C2
+        db 55
+        dw $FF17, $FF46
+        db $A1
         db 0
 attack_list:
         dw attack0a, attack0b, attack1a, attack1b, attack2a, attack2b, attack3a, attack3b

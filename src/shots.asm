@@ -106,7 +106,18 @@ us_plot:
         push af
         call sh_chk_row11
         jr  c, ups_skip
-        call plot_addr
+        ; plot_addr inlined (risparmia call/ret = 27 T per sparo)
+        ld  h, high Y_LO
+        ld  l, c
+        ld  a, (hl)
+        inc h
+        ld  d, (hl)
+        ld  h, high X_OFF
+        ld  l, b
+        or  (hl)
+        ld  e, a
+        inc h
+        ld  a, (hl)
         ld  c, a
         pop af
         jr  c, up_thin

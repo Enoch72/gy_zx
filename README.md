@@ -18,15 +18,17 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 
 ## Features
 
-- **50 frames per second** target on a stock ZX Spectrum, with **no XOR** drawing (direct sprite copy and differential row/column erase)
-- **Solar system journey** across 6 planets (**Neptune → Uranus → Saturn → Jupiter → Mars → Earth**) with **64×64 multicolor LZ77 planets** (80×64 Saturn) and an animated **planet flyby** with fading exhaust particles
-- **8 enemy ship types** (2 active per level, expanded from 295 B raw silhouettes during the warp transition) with up to 16 enemies in 4 squadrons
-- **8-frame animated satellites** (direct unrolled register-shift to VRAM, double-shot bonus), **indestructible asteroids**, and **electric barriers** with Cylon arc and proximity buzz SFX
+- **50 frames per second** target on a stock ZX Spectrum, with **no XOR** drawing: adaptive pixel-exact `OR`/`AND~` (`r < 28`) for overlapping `7×7` and `11×11` enemies, fast direct blit when separated (`r >= 28`), and direct `ldi` for `15×15`
+- **Solar system journey** across 6 planets (**Neptune → Uranus → Saturn → Jupiter → Mars → Earth**) with **64×64 multicolor ZX0-compressed planets** (80×64 Saturn), warp approach transition, animated **planet flyby** with fading exhaust particles, and a **1-pixel smooth scrolled solar map arrow**
+- **8 enemy ship types** (2 active per level, expanded from 295 B raw silhouettes during the warp transition) with up to 16 enemies in 4 squadrons, smooth spiral trajectories (`>= 16.8 px` outer separation, `SPAWN_GAP = 12`), warp-dependent center/outer entry mixes, and **pixel-smooth 25 Hz resting formation dots**
+- **7-frame counter-rotating satellites** (25 Hz interlaced outer orbs + hollow spiky core, frequent multiple spawns per level, powerup on center satellite only, animated/orbiting exit after 10 s), **indestructible asteroids**, and **electric barriers** with Cylon arc (full-width collision through `r = 84`, planet-scaled random timing locked at max frequency after Earth)
+- **2-layer interlaced explosions** (pixel-exact `OR`/`AND~` yellow/red particles with exact 8×8 cell overlap rejection and ×2 unrolled blitter)
 - **Chance Stage** after each planet with progressive bonus counter and `PERFECT!` reward (16/16)
-- **Title screen dual logo** (`GYZX` composed from `G`+`Y` + custom `ZX` patch, or full 160×24 `GYRUSS` via the `L` key)
-- **Destination mini-planet** shown at screen center when 1 warp remains
-- **Continuous HUD score refresh** (1 scanline/frame) and **1UP** extra life every 30,000 points
-- **Optional starfield toggle** (`S` key) that skips background star processing completely while keeping explosion sparks active
+- **Live animated Game Over** (erases player ship, yellow `GAME OVER` banner while all on-screen entities keep animating)
+- **Single fused `GYZX` title logo** (ZX0-compressed) and **destination mini-planet** at screen center when 1 warp remains
+- **ZX0 runtime overlays** (`ov_flyby`, `ov_ui`) unpacked on demand into `SLOT0`
+- **Bright blue starfield** (10 stars, 5 updated/frame with same-cell fast-path, clipped around the score, optional `S` toggle)
+- **Continuous HUD score refresh** (1 scanline/frame, always yellow) and **1UP** extra life every 30,000 points
 
 | | |
 |:---:|:---:|
@@ -47,7 +49,6 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
 | `Z` / `X` | Rotate clockwise / counter-clockwise | — |
 | `M` | Fire (up to 3 shots in flight; faster when tapped) | — |
 | `S` | Toggle background starfield on / off | — |
-| `L` | — | Switch logo (`GYZX` ↔ `GYRUSS`) |
 | `SPACE` | Restart after Game Over | Start game |
 | `N` | Skip to next level | — |
 
@@ -59,7 +60,7 @@ You need `bash`, `python3` and [`pasmo`](https://pasmo.speccy.org/) on your `PAT
 ./build.sh
 ```
 
-This runs `tools/gen_data.py` to generate raw sprites, ship poses, satellite frames, mini-planets, font, paths and lookup tables, assembles `build/zx_gyryss.tap` + `build/zx_gyryss.sym`, and checks every memory region against its hard limit.
+This runs `tools/gen_data.py` to generate raw sprites, ship poses, satellite frames, mini-planets, font, paths and lookup tables, builds and ZX0-compresses the runtime overlays via `tools/build_overlay.py`, assembles `build/zx_gyryss.tap` + `build/zx_gyryss.sym`, and checks every memory region against its hard limit.
 
 For a worst-case stress test with all 16 enemies flying at once:
 
@@ -71,9 +72,9 @@ pasmo --equ STRESS=1 -I src --tapbas src/main.asm build/stress.tap build/stress.
 
 ```text
 build.sh    build script and memory-map checker
-src/        Z80 assembly sources (entry: main.asm), compressed assets and generated data
-tools/      Python asset generators (sprites, ships, planets, font, paths, audio)
-build/      compiled .tap binary and symbol table
+src/        Z80 assembly sources (entry: main.asm), ZX0-compressed assets, overlays and generated data
+tools/      Python asset generators, ZX0 codec and overlay build pipeline
+build/      compiled .tap binary, overlay artifacts and symbol table
 docs/       technical notes and screenshots
 ```
 

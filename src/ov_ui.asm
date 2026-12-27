@@ -6,8 +6,9 @@
         include "../build/ov_syms.asm"
         org SLOT0 + $600
         jp  title_screen        ; OV_UI + 0
-        jp  game_over_screen    ; OV_UI + 3
+        jp  ov_ui_noop          ; OV_UI + 3 (game_over_screen spostata in cold.asm)
         jp  solar_map_anim      ; OV_UI + 6
+ov_ui_noop:     ret
 
 title_screen:
         ld  a, 1
@@ -113,40 +114,14 @@ txt_ctrl:       db "Z/X:ROT M:FIRE S:STARS", 0
 txt_start:      db "PRESS SPACE TO START", 0
 
 
-game_over_screen:
-        ld  hl, txt_over
-        ld  de, $486B           ; riga 11, colonna 11
-        call print
-        ld  b, 50
-go_wait:
-        push bc
-        call wait_vblank
-        pop bc
-        djnz go_wait
-        ld  de, 500
-go_up:  push de
-        call go_space
-        pop de
-        jr  z, go_down
-        dec de
-        ld  a, d
-        or  e
-        jr  nz, go_up
-        ret
-go_down:
-        push de
-        call go_space
-        pop de
-        ret nz
-        dec de
-        ld  a, d
-        or  e
-        jr  nz, go_down
-        ret
-
 ; --- Animazione mappa solare: freccia dal pianeta precedente a quello raggiunto ---
 ; Su Nettuno (planet=0) parte dall'estrema sinistra (col 0 -> 3)
 solar_map_anim:
+        ld  b, 0                ; azzera righe 18..20 (y=144..167): rimuove stelle gia' presenti!
+        ld  c, 144
+        ld  d, 32
+        ld  e, 24
+        call clear_box
         ld  c, 18
         call draw_solar_map
         ld  a, (planet)
@@ -166,24 +141,46 @@ sma_prev:
         ld  d, 5
 sma_mv: push bc
         push de
-        call sma_arrow
-        ld  b, 10
-        call sma_wait
+        ld  bc, $0013           ; riga 19 intera giallo brillante ($46) per scroll fluido
+        ld  de, $2001
+        ld  a, $46
+        call set_attr_rect
         pop de
         pop bc
-        call sma_blank
-        inc b
-        dec d
-        jr  nz, sma_mv
-        call sma_hold
+        push de                 ; print_at dentro sma_arrow sovrascrive D (colonne da shiftare)!
+        call sma_arrow          ; disegna la freccia nella colonna iniziale B
+        pop de
+        ld  a, d                ; D colonne * 8 pixel = D*8 shift da 1 bit
+        add a, a
+        add a, a
+        add a, a
+        ld  e, a
+sma_px: push de
+        ld  b, 2                ; 2 frame/pixel = ~1.6 s su 5 colonne
+        call sma_wait
+        ld  h, $50              ; scanline 0..7 di riga 19 ($5060..$5760)
+        ld  c, 8
+sma_r:  ld  l, $60
+        ld  b, 32
+        or  a                   ; Carry = 0: entra 0 da sinistra
+sma_s:  rr  (hl)                ; sposta tutta la riga di 1 pixel verso destra
+        inc l
+        djnz sma_s
+        inc h
+        dec c
+        jr  nz, sma_r
+        pop de
+        dec e
+        jr  nz, sma_px
+        ld  b, 55               ; tiene la freccia ferma sotto il pianeta raggiunto
+        call sma_wait
         ld  a, 1                ; attiva Chance Stage dopo l'arrivo al pianeta
         ld  (chance_mode), a
         xor a
         ld  (chance_kills), a
-        ret
+        jp  chance_song_start   ; avvia melodia bonus a volume molto basso
 
 
-txt_over:       db "GAME OVER", 0
 txt_hi:         db "HI", 0
 
 ; --- Banner warp spostato prima di rows3d ($8F54-$8FFF) ---

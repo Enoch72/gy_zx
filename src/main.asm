@@ -46,7 +46,7 @@ LIVES           equ 3
 SHIP_R          equ 84          ; raggio dell'anello della nave
 DEAD_TIME       equ 110         ; frame fra l'esplosione e la nave nuova
 INV_TIME        equ 100         ; poi invulnerabile
-STARS_N         equ 12
+STARS_N         equ 10
 POINTS_N        equ STARS_N
 TYPES_N         equ 8           ; navicelle grezze disponibili
 RAW_LEN         equ 295         ; 5 pose x (7 + 22 + 30)
@@ -173,6 +173,8 @@ nl_erase:
         inc a
         cp  6
         jr  c, nl_pl_ok
+        ld  a, 1
+        ld  (after_earth), a    ; dopo la Terra: frequenza massima fissa per sat/ast/bar
         xor a
 nl_pl_ok:
         ld  (planet), a
@@ -338,7 +340,7 @@ pa_ship_y:      db 0            ; y corrente della nave durante planet_arrival
 pa_ship_sz:     db 0            ; 0=15x15, 1=11x11, 2=7x7
 sat_exit:       db 0            ; 1 = satelliti in fuga verso l'esterno (dopo 10 s)
 sat_phase:      db 0            ; 0, 1, 2 ciclico (satelliti 100/010/001, sparo sat 1 on / 2 off)
-fade_dir:       db 0            ; 1 = fade out, 0 = fade in
+after_earth:    db 0            ; 1 = dopo la Terra (frequenza massima fissa per sat/ast/bar)
 ship_turn:      db 0            ; +1 orario (Z), -1 antiorario (X), 0 ferma
 score_digits:   ds 4            ; punteggio decimale (x100 pt: 0000..9999)
 hi_digits:      ds 4            ; record HI

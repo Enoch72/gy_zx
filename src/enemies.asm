@@ -77,7 +77,7 @@ ue_restq:
 ue_rest:
         ld  a, (frame)
         xor b
-        and 3
+        and 1                   ; 2x piu' fluido (25 Hz invece di 12.5 Hz)
         jr  nz, ue_next
         push bc
         call move_dot
@@ -377,9 +377,7 @@ move_dot:
         call polar
         ld  (ix+EN_X), b
         ld  (ix+EN_Y), c
-        res 0, b
-        res 0, c
-        call plot_addr          ; DE = indirizzo, A = maschera
+        call plot_addr          ; DE = indirizzo, A = maschera (pixel-per-pixel!)
         ld  c, a
         srl a
         or  c
@@ -396,10 +394,15 @@ move_dot:
         ld  a, (de)
         or  b
         ld  (de), a
+        ld  a, d                ; evita spill su cella verticale successiva (y & 7 == 7)
+        inc a
+        and 7
+        jr  z, md_attr
         inc d
         ld  a, (de)
         or  b
         ld  (de), a
+md_attr:
         ld  a, d                ; colore
         rrca
         rrca

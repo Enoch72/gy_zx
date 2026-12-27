@@ -1131,6 +1131,66 @@ plot_addr:
         inc h
         ld  a, (hl)
         ret
+; Spostate da cold.asm (RAM veloce, zero ULA contention!)
+sh_addr_row11:
+        or  a                   ; Carry=0
+r11_agate:
+        ret                     ; patchato a nop ($00) quando banner attivo
+        push af
+        ld  a, h
+        and $F8
+        cp  $48
+        jr  nz, sar_no
+        ld  a, l
+        sub $67                 ; riga 11, sole colonne 7..24 ($67..$78)
+        cp  18
+        jr  nc, sar_no
+        pop af
+        scf
+        ret
+sar_no: pop af
+        or  a
+        ret
+sa_spring:
+        ld  l, a
+        rla
+        sbc a, a
+        ld  h, a
+        add hl, hl
+        add hl, hl
+        add hl, hl
+        ret
+dsh_pose:
+        sub 33                  ; meta' bassa (posti 33-95): dal basso in alto
+        cp  63
+        sbc a, a
+        ld  (pl_flip), a
+        ld  h, 0
+        add hl, hl
+        add hl, hl
+        ld  a, h
+        add a, high ship_tab
+        ld  h, a
+        ret
+ba_col_chk:
+        ld  a, (bar_r+1)
+        sub SHIP_R - 8
+        cp  30                  ; r in 76..105 (copre il passaggio del centro dell'arco a r=84!)
+        jr  nc, bcc_end
+        ld  a, (ship_pos)
+        add a, a
+        ld  hl, bar_a
+        sub (hl)
+        add a, BAR_HALF + 4
+        cp  (BAR_HALF + 4) * 2 + 1
+        jr  nc, bcc_end
+        call hit_ship
+        ret c
+bcc_end:
+        ld  a, (bar_r+1)
+        cp  BAR_END + 10        ; 102: spegne la barriera solo dopo che l'arco ha attraversato r=84
+        ccf
+        ret
 ; Decide EN_OVER per un'entrata iniziale dal pianeta/centro (Terra=5 -> 100% attacco attivo)
 sse_pick_ov:
         ld  a, (planet)

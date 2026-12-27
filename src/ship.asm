@@ -123,14 +123,11 @@ hit_ship:
         ret nz
         ld  a, DEAD_TIME
         ld  (ship_dead), a
-        ld  a, (double)         ; se si perde il colpo doppio, i satelliti potranno tornare
+        ld  a, (double)
         or  a
         jr  z, hs_nodbl
         xor a
         ld  (double), a
-        ld  (sat_state), a
-        ld  a, 40
-        ld  (sat_timer), a
 hs_nodbl:
         ld  hl, lives
         dec (hl)
@@ -189,14 +186,14 @@ dsh_attr:
         ld  l, a
         ld  de, 30
         ld  a, $47
-        ld  b, 3
-dsh_ab: ld  (hl), a
+        rept 3
+        ld  (hl), a
         inc l
         ld  (hl), a
         inc l
         ld  (hl), a
         add hl, de
-        djnz dsh_ab
+        endm
         ret
 
 ship_pos:       db 0

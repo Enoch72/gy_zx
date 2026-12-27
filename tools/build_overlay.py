@@ -15,7 +15,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-from gen_planets_64 import compress_lz77
+from zx0 import zx0_compress, zx0_decompress
 
 OV_SRC = os.path.join(ROOT, 'src', 'ov_flyby.asm')
 OV_BIN = os.path.join(ROOT, 'build', 'ov_flyby.bin')
@@ -109,13 +109,17 @@ def main():
         run(['pasmo', '-I', 'src', OV_SRC, OV_BIN, OV_SYM])
         run(['pasmo', '-I', 'src', OV_UI_SRC, OV_UI_BIN, OV_UI_SYM])
         raw1 = open(OV_BIN, 'rb').read()
-        comp1 = compress_lz77(raw1)
-        assert lz77_decode(comp1) == raw1, 'ov_flyby LZ77 round-trip mismatch!'
+        comp1 = zx0_compress(raw1)
+        assert zx0_decompress(comp1) == raw1, 'ov_flyby ZX0 round-trip mismatch!'
+        pad1 = (-len(comp1)) & 7  # allinea a multiplo di 8 B per evitare oscillazioni ±1 B tra passate
+        comp1 += b'\x00' * pad1
         with open(OV_LZ, 'wb') as f:
             f.write(comp1)
         raw2 = open(OV_UI_BIN, 'rb').read()
-        comp2 = compress_lz77(raw2)
-        assert lz77_decode(comp2) == raw2, 'ov_ui LZ77 round-trip mismatch!'
+        comp2 = zx0_compress(raw2)
+        assert zx0_decompress(comp2) == raw2, 'ov_ui ZX0 round-trip mismatch!'
+        pad2 = (-len(comp2)) & 7
+        comp2 += b'\x00' * pad2
         with open(OV_UI_LZ, 'wb') as f:
             f.write(comp2)
         lens = (len(comp1), len(comp2))

@@ -45,6 +45,7 @@ ay_init:
         ld  (sfx_hit_cnt), a
         ld  (sfx_lvl_cnt), a
         pop af
+        xor a                   ; brano 0 all'avvio: Toccata
         call ay_set_song
 
         ; Mixer (R7): toni A,B,C ON (bit 0,1,2=0), rumore OFF (bit 3,4,5=1)
@@ -67,10 +68,15 @@ ay_init:
 
 ; Avvia da capo il brano A (0-3). Scompattarlo dura piu' di un frame: si perde qualche
 ; interrupt, ma la musica qui e' ferma
+; Carica brano A (0 = Toccata, 1 = Chance Stage)
 ay_set_song:
         di                      ; l'interrupt non deve vedere un brano a meta'
-        ld  hl, ay_songs        ; brano unico: SONG_TOCCATA (indice 0)
-        ld  e, (hl)
+        ld  hl, ay_songs
+        or  a
+        jr  z, ass_go
+        ld  de, AY_SONG_SIZE
+        add hl, de
+ass_go: ld  e, (hl)
         inc hl
         ld  d, (hl)
         inc hl
@@ -348,7 +354,7 @@ ay_after_buzz:
         ld  hl, sfx_exp_cnt
         ld  a, (hl)
         or  a
-        jr  z, ay_b_write
+        jp  z, ay_chk_ch_perc
         dec (hl)
         srl a
         ld  b, a                ; esplosione sfumata: volume 12 -> 0

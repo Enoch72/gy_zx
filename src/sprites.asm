@@ -283,6 +283,20 @@ or_place:
         push af
         push bc
         push hl
+        ; Salva flag same-cell (1 = stessa sz, col e riga cella 8x8 -> salta repaint attributi!)
+        xor (ix+EN_OSIZE)
+        jr  nz, op_dc
+        ld  a, b
+        xor (ix+EN_OCOL)
+        jr  nz, op_dc
+        ld  a, c
+        xor (ix+EN_OY)
+        and $F8
+        jr  nz, op_dc
+        ld  a, 1
+        jr  op_ds
+op_dc:  xor a
+op_ds:  ld  (op_same+1), a
         call clear_old
         pop hl
         pop bc
@@ -300,9 +314,23 @@ or_place:
         ex  de, hl              ; DE = sprite, H = flip|80, L = sz
         push bc
         push hl
+        ld  a, (ix+EN_R+1)      ; adattivo: r < 28 -> OR/AND~, r >= 28 -> OB_BYTE_LD veloce!
+        cp  28
+        jr  c, op_do_or
+        res 7, (ix+EN_OFLIP)    ; segna disegnato con ldi
+        call ob_go_ldi
+        jr  op_aft
+op_do_or:
         call ob_go_or
-        pop hl                  ; L = sz (0 o 1)
+op_aft: pop hl                  ; L = sz (0 o 1)
         pop bc                  ; B = col, C = top_y
+op_same:
+        ld  a, 0                ; automodificato: 1 = stessa cella 8x8, salta repaint!
+        or  a
+        ret nz
+        ld  a, b                ; evita wrap attributi da col 31 a col 0
+        cp  30
+        ret nc
         ld  a, l
         or  a
         ld  d, 3                ; w = 3 per sz=1
@@ -344,26 +372,18 @@ or_erase:
         jp  ob_go_and
 
 OB_BYTE_OR macro
-        local sk
-        ld  a, (de)
+        ld  a, (de)             ; 27 T fissi (< 29 T su byte 0, < 38 T su byte != 0!)
         inc de
-        or  a
-        jr  z, sk
         or  (hl)
         ld  (hl), a
-sk:
         endm
 
 OB_BYTE_AND macro
-        local sk
-        ld  a, (de)
+        ld  a, (de)             ; 31 T fissi (-11 T su byte != 0, +2 T su byte 0)
         inc de
-        or  a
-        jr  z, sk
         cpl
         and (hl)
         ld  (hl), a
-sk:
         endm
 
 OB_STEP_UP macro
@@ -487,6 +507,59 @@ oga2_dn: OB_BYTE_AND
         dec l
         OB_STEP_DN
         djnz oga2_dn
+        ret
+
+; Disegno diretto veloce (senza OR) per 7x7 (w=2) e 11x11 (w=3) quando r >= 34
+; Input: DE = sprite, B = col, C = top_y, H = flip|80, L = sz (0=7x7/w2, 1=11x11/w3)
+OB_BYTE_LD macro
+        ld  a, (de)             ; 20 T fissi (piu' veloce di ldi + push/pop bc/de!)
+        inc de
+        ld  (hl), a
+        endm
+
+ob_go_ldi:
+        ld  a, l
+        or  a
+        ld  a, 7
+        jr  z, ogl_2
+        ld  a, 11
+        call ob_addr
+        jr  z, ogl3_dn
+ogl3_up: OB_BYTE_LD
+        inc l
+        OB_BYTE_LD
+        inc l
+        OB_BYTE_LD
+        dec l
+        dec l
+        OB_STEP_UP
+        djnz ogl3_up
+        ret
+ogl3_dn: OB_BYTE_LD
+        inc l
+        OB_BYTE_LD
+        inc l
+        OB_BYTE_LD
+        dec l
+        dec l
+        OB_STEP_DN
+        djnz ogl3_dn
+        ret
+ogl_2:  call ob_addr
+        jr  z, ogl2_dn
+ogl2_up: OB_BYTE_LD
+        inc l
+        OB_BYTE_LD
+        dec l
+        OB_STEP_UP
+        djnz ogl2_up
+        ret
+ogl2_dn: OB_BYTE_LD
+        inc l
+        OB_BYTE_LD
+        dec l
+        OB_STEP_DN
+        djnz ogl2_dn
         ret
 
 ; Input: A = rows, B = col, C = top_y, H = flip (bit 7 ignorato)
@@ -622,8 +695,16 @@ clear_old:
         jr  z, erase_dot
         ret nc
         cp  2
-        jp  c, or_erase         ; 0=7x7, 1=11x11 -> AND~ esatto!
+        jr  z, co_big
+        bit 7, (ix+EN_OFLIP)    ; bit 7=1 -> AND~ esatto, bit 7=0 -> ldi (clear_rows)
+        jp  nz, or_erase
         ld  e, (ix+EN_OY)
+        or  a
+        ld  a, 7
+        jp  z, clear_rows2
+        ld  a, 11
+        jp  clear_rows
+co_big: ld  e, (ix+EN_OY)
         ld  d, a
         ld  a, e
         cp  CLIP_Y
@@ -644,6 +725,10 @@ erase_dot:
         ld  c, a
         and (hl)
         ld  (hl), a
+        ld  a, h                ; evita spill su cella verticale successiva (y & 7 == 7)
+        inc a
+        and 7
+        ret z
         inc h
         ld  a, (hl)
         and c
@@ -694,59 +779,6 @@ ppa_fill:
         inc l
         djnz ppa_fill
         ret
-
-; --- Banner "X WARPS TO <PIANETA>" centrato alla riga 11 ---
-show_warp_banner:
-        ld  a, (warps_left)
-        dec a
-        ld  a, 10               ; "X WARP TO "
-        jr  z, swb_len
-        inc a                   ; "X WARPS TO "
-swb_len:
-        push af
-        ld  a, (planet)
-        call pl_name_len
-        pop af
-        add a, c
-        ld  c, a
-        ld  a, 32
-        sub c
-        srl a
-        ld  b, a                ; B = colonna di partenza
-        ld  c, 11               ; riga 11
-        push bc
-        call char_vram
-        ld  a, (warps_left)
-        add a, '0'
-        push af
-        call print_char
-        pop af
-        cp  '1'
-        ld  hl, txt_warp1
-        jr  z, swb_p
-        ld  hl, txt_warps
-swb_p:  call print
-        pop bc
-        ld  a, e
-        and 31
-        ld  d, a
-        ld  e, c
-        sub b
-        push de
-        ld  d, a
-        ld  e, 1
-        ld  a, $45              ; ciano brillante ("X WARPS TO ") + nome pianeta colorato
-        call set_attr_rect
-        pop bc
-        ld  a, (planet)
-        jp  print_pl_name
-
-clear_warp_banner:
-        ld  b, 0
-        ld  c, 88
-        ld  d, 32
-        ld  e, 8
-        jp  clear_box
 
         ds ($100 - ($ and $FF)) and $FF
 rows3d:         ROWS3 inc       ; 65 byte
