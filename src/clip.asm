@@ -104,7 +104,7 @@ cl_byte:
         jr  c, cl_keep
         ld  (hl), 0
 cl_keep:
-        inc l
+        inc hl                  ; 16-bit come ldi in place_clip (evita wrap su col 30/31)
         dec iyl
         jr  nz, cl_byte
 cl_next:

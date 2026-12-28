@@ -40,14 +40,14 @@ new_game:
         ld  (hl), 0
         ldir
         call score_reset
+        call objs_wait_init
         jp  points_init
 
-; Fine livello: via satelliti, asteroide, barriera e spari nemici; ripartono le attese
+; Fine livello: via satelliti, asteroide, barriera e spari nemici (i timer continuano tra i warp)
 objects_off:
         call sats_off
         xor a
         ld  (sat_state), a
-        call objs_wait_init
         ld  ix, asteroid
         ld  (ix+EN_STATE), 0
         call clear_old
