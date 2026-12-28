@@ -39,6 +39,14 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
   <img src="docs/img/planets.png" width="512" alt="All six planets: Neptune, Uranus, Saturn, Jupiter, Mars and Earth">
 </p>
 
+### Bicolour mini-planets (experimental branch)
+
+Simulated 50 Hz interlaced view (50/50 blend) of the alternating 8×8 mini-planets shown on the title screen, solar map route, and ISR:
+
+<p align="center">
+  <img src="docs/img/bicolour_planets.png" width="768" alt="Simulated 50 Hz interlaced bicolour 8x8 mini-planets">
+</p>
+
 ## How to play
 
 1. Open `build/zx_gyryss.tap` in a ZX Spectrum emulator such as [Fuse](https://fuse-emulator.sourceforge.net/): the game starts automatically.
