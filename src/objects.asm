@@ -10,16 +10,17 @@
 ; =====================================================================
 SAT_R           equ 26          ; raggio base dei satelliti (-16 px indietro)
 SAT_GAP         equ 28          ; distanza angolare fra i 3 satelliti
-SAT_WAIT        equ 96          ; attese in unita' di 4 frame (Nettuno 7.7..10.2 s)
-SAT_MIN         equ 36          ; minimo per sat_timer (Terra 2.9..5.4 s)
+SAT_WAIT        equ 80          ; attese in unita' di 4 frame (Nettuno 6.4..8.9 s)
+SAT_MIN         equ 35          ; minimo per sat_timer (Terra 2.8..5.3 s)
 SAT_STAY        equ 125         ; 125 * 4 frame = 500 frame = 10 secondi
-AST_WAIT        equ 95
-AST_MIN         equ 35
+AST_WAIT        equ 50          ; Nettuno 4.0..6.5 s
+AST_MIN         equ 25          ; Terra 2.0..4.5 s
 AST_END         equ 108         ; raggio a cui l'asteroide e' uscito
-BAR_WAIT        equ 105
-BAR_MIN         equ 40
+BAR_WAIT        equ 110         ; Nettuno 8.8..11.3 s
+BAR_MIN         equ 45          ; Terra 3.6..6.1 s
 BAR_END         equ 92          ; sempre dentro 0..191 (SHIP_R = 84)
 BAR_HALF        equ 24          ; semilarghezza angolare della barriera (48 = ~67 gradi)
+OBJ_GAP         equ 13          ; distanza minima garantita tra spawn (~1.04 s = 52 fr)
 BEAM_N          equ 3           ; 3 scintille Cylon (finestra mobile su 7 posizioni 1/8..7/8)
 
 update_objects:
@@ -68,8 +69,8 @@ sa_wait:
         ld  (sat_left), a
         xor a
         ld  (sat_exit), a
-        ld  a, (ship_pos)
-        add a, a
+        call obj_space          ; distanzia eventuali altri spawn di almeno ~1 s
+        call aim_predict        ; angolo casuale entro ±90° rispetto alla nave
         sub SAT_GAP
         ld  e, a
         ld  ix, sats
@@ -276,20 +277,25 @@ sa_next:
         ld  (sat_timer), a
         jr  update_asteroid
 
-; Input: A = base wait, B = min wait -> A = max(min, base - planet*12) + (random & 31)
-; Dopo aver completato la Terra (after_earth=1), resta fisso al massimo (min + random&31)
+; Input: A = base wait, B = min wait -> A = max(min, base - min(15, level-1)*5) + (random & 31)
+; Diminuisce a ogni livello fino al minimo alla Terra (livello 16) e poi resta fisso al minimo.
 obj_wait:
         push bc
         ld  c, a
         ld  a, (after_earth)
         or  a
         jr  nz, ow_min_pop
-        ld  a, (planet)
+        ld  a, (level)
+        or  a
+        jr  z, ow_lv0
+        dec a
+ow_lv0: cp  16
+        jr  c, ow_lvk
+        ld  a, 15               ; evita overflow 8 bit e fissa al minimo dalla Terra in poi
+ow_lvk: ld  b, a
         add a, a                ; *2
         add a, a                ; *4
-        ld  b, a
-        add a, a                ; *8
-        add a, b                ; *12 (Nettuno 0 -> Terra 60)
+        add a, b                ; *5 (0..75)
         ld  b, a
         ld  a, c
         sub b
@@ -307,17 +313,30 @@ ow_min_pop:
         pop bc
         jr  ow_min
 
-; Predice l'angolo futuro della nave amica (B = anticipo da tempo volo, jitter ±8)
+; Angolo casuale entro ±90° (±64 unita' su 256) rispetto alla nave
 aim_predict:
-        call ap_lead            ; C = ship_turn * B
+        call random
+        and 127
+        sub 64
+        ld  c, a
         ld  a, (ship_pos)
         add a, a
         add a, c
-        ld  c, a
-        call random
-        and 15
-        sub 8
-        add a, c
+        ret
+
+; Assicura almeno OBJ_GAP (~1.04 s) prima dello spawn degli altri oggetti in attesa
+obj_space:
+        ld  a, (sat_state)
+        or  a
+        ld  hl, sat_timer
+        call z, os_one
+        ld  hl, ast_timer
+        call os_one
+        ld  hl, bar_timer
+os_one: ld  a, (hl)
+        cp  OBJ_GAP
+        ret nc
+        ld  (hl), OBJ_GAP
         ret
 
 ; Z = tempo scaduto. Conserva HL
@@ -355,12 +374,12 @@ update_asteroid:
         ld  a, (bar_state)
         or  a
         jp  nz, update_barrier
-as_go:  ld  a, AST_WAIT
+as_go:  call obj_space          ; distanzia eventuali altri spawn di almeno ~1 s
+        ld  a, AST_WAIT
         ld  b, AST_MIN
         call obj_wait
         ld  (ast_timer), a
-        ld  b, 28               ; anticipo angolare asteroide (~32 fr di attraversamento)
-        call aim_predict
+        call aim_predict        ; angolo casuale entro ±90° rispetto alla nave
         ld  (ix+EN_A+1), a
         ld  (ix+EN_R+1), 12     ; fuori dal pianetino centrale (r > 8)
         ld  (ix+EN_DR), $50
@@ -438,12 +457,12 @@ update_barrier:
         ld  a, (asteroid+EN_STATE)
         or  a
         ret nz
-ba_go:  ld  a, BAR_WAIT
+ba_go:  call obj_space          ; distanzia eventuali altri spawn di almeno ~1 s
+        ld  a, BAR_WAIT
         ld  b, BAR_MIN
         call obj_wait
         ld  (bar_timer), a
-        ld  b, 32               ; anticipo angolare barriera (~42 fr di attraversamento)
-        call aim_predict
+        call aim_predict        ; angolo casuale entro ±90° rispetto alla nave
         ld  (bar_a), a
         ld  hl, 16 * 256
         ld  (bar_r), hl

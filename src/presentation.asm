@@ -584,7 +584,7 @@ sr_arrival:     db 32, 48, 0, 255
                 db 144, 168, 16, 240
                 db $FF
 
-pl_attr:        db $45, $05, $46, $05, $42, $41
+pl_attr:        db $41, $45, $46, $05, $42, $41
 pl_short:       db "NEPTURANSATUJUPIMARSEART"
 pl_abbr:        db "NEPURASATJUPMAREAR"
 pl_lens:        db 7, 6, 6, 7, 4, 5
