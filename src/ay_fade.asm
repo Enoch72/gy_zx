@@ -68,3 +68,11 @@ ay_chk_ch_perc:
         jp  ay_noise
 ch_drum:
         db 24, 0, 4, 24, 12, 0, 24, 24   ; K . H K S . K K
+
+; Ricarica Toccata da capo (muta) al riavvio dopo Game Over
+ay_rst_game:
+        ld  a, (ay_enabled)
+        or  a
+        ret z
+        xor a
+        jp  ay_set_song

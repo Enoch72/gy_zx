@@ -126,7 +126,7 @@ ml_stay:
 main_over:
         call main_over_ui       ; game_over + fade + cls + title (libera spazio prima di enemies)
         call new_game
-        call ay_fade_in
+        call ay_rst_game        ; ricarica Toccata da capo (muta durante titolo/warp)
         call next_level
         jr  main_loop
 
@@ -184,9 +184,13 @@ nl_pl_ok:
         ld  (warps_left), a
 nl_same_pl:
 nl_hud:
-        ld  a, (chance_mode)    ; whoosh su tutti i warp (compreso warp 3), no chance stage
+        ld  a, (chance_mode)    ; whoosh su tutti i warp (no partenza livello 1, no chance stage)
         or  a
-        call z, ay_sfx_warp
+        jr  nz, nlh_nowarp
+        ld  a, (level)
+        dec a
+        call nz, ay_sfx_warp
+nlh_nowarp:
         call show_level
         ld  a, (level)          ; tipi 2n e 2n+1
         dec a

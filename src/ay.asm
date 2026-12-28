@@ -297,6 +297,9 @@ ay_att:
 ; --- Chiamata 1 volta per frame dall'ISR 50 Hz ---
 ay_update:
         call ay_fade_step
+        ld  a, (ay_att + 1)
+        cp  15
+        jr  z, ay_voices        ; musica muta: non avanzare il brano (titolo / warp iniziale)
         ld  a, (cur_tempo_inc)
         ld  hl, music_sub
         add a, (hl)
