@@ -605,17 +605,16 @@ sr_arrival:     db 32, 48, 0, 255
                 db 144, 168, 16, 240
                 db $FF
 
-pl_attr:        db $45, $05, $46, $05, $42, $41
-pl_attr2:       db $41, $47, $47, $42, $46, $44  ; colori secondari (maschera buchi interni)
-planets_sm2:    ; 6 maschere 8x8 esatte dei buchi interni di src/planets_sm.bin
-        db $00, $04, $28, $00, $30, $42, $00, $00 ; neptune (blu)
-        db $00, $00, $08, $14, $28, $10, $00, $00 ; uranus  (bianco)
-        db $00, $00, $00, $10, $08, $00, $00, $00 ; saturn  (bianco)
-        db $00, $24, $3C, $04, $34, $00, $00, $00 ; jupiter (rosso)
-        db $00, $00, $34, $08, $60, $20, $08, $00 ; mars    (giallo)
-        db $00, $0C, $58, $10, $4C, $72, $24, $00 ; earth   (verde)
+pl_attr:        db $41, $45, $46, $42, $42, $41
+pl_attr2:       db $45, $47, $47, $05, $47, $44  ; colori secondari (bande/anelli/calotta/continenti)
+planets_sm2:    ; 6 maschere secondarie 8x8 (sovrapposte a 50 Hz ai minipianeti di planets_sm.bin)
+        db $00, $34, $08, $6E, $10, $00, $18, $00 ; neptune (2 bande ciano irregolari + polo)
+        db $80, $40, $20, $10, $08, $04, $02, $01 ; uranus  (anello bianco \)
+        db $00, $80, $A0, $30, $18, $05, $01, $00 ; saturn  (anello bianco singolo \)
+        db $3C, $00, $FF, $00, $CF, $00, $7E, $00 ; jupiter (bande ciano scuro)
+        db $3C, $00, $00, $00, $00, $00, $00, $00 ; mars    (calotta polare bianca)
+        db $30, $32, $07, $06, $67, $66, $20, $00 ; earth   (continenti verdi)
 pl_short:       db "NEPTURANSATUJUPIMARSEART"
-pl_abbr:        db "NEPURASATJUPMAREAR"
 pl_lens:        db 7, 6, 6, 7, 4, 5
 pl_names:       dw pn_0, pn_1, pn_2, pn_3, pn_4, pn_5
 pn_0:           db "NEPTUNE", 0
@@ -672,14 +671,7 @@ dsh_do: ld  a, e
 dsh_to_buf:
         push bc
         ld  a, d
-        ld  e, a
-        add a, a
-        add a, e
-        add a, a                ; *6 (ogni step: srl a; rr c; rr b = 6 B)
-        ld  e, a
-        ld  a, 42
-        sub e
-        ld  (dtb_jp+1), a
+        call sh7_set
         ld  de, ship_buf
         ld  a, 15
 dtb_rl: ex  af, af'
@@ -689,13 +681,7 @@ dtb_rl: ex  af, af'
         ld  c, (hl)
         inc hl
         ld  b, 0
-dtb_jp: jr  dtb_sh7
-dtb_sh7:
-        rept 7
-        srl a
-        rr  c
-        rr  b
-        endm
+        call sh7_jp
         ex  de, hl              ; HL = ship_buf, DE = sprite
         ld  (hl), a
         inc hl
@@ -710,6 +696,25 @@ dtb_sh7:
         jr  nz, dtb_rl
         pop bc
         ld  hl, ship_buf
+        ret
+; Helper condiviso: imposta shift destro 0..7 bit su A:C:B (usato da dsh_to_buf e dsh_blit)
+sh7_set:
+        ld  e, a
+        add a, a
+        add a, e
+        add a, a                ; *6
+        ld  e, a
+        ld  a, 42               ; 7 * 6
+        sub e
+        ld  (sh7_jp+1), a
+        ret
+sh7_jp: jr  sh7_body
+sh7_body:
+        rept 7
+        srl a
+        rr  c
+        rr  b
+        endm
         ret
 ; Entry per satelliti (dsh_place): HL = sprite raw (30 B), B = col (0..31), C = riga top, D = shift (0..7)
 dsh_place:
@@ -779,15 +784,7 @@ dsh_st: ld  (ix+EN_OSIZE), 2
 dsh_blit:
         push bc
         ld  a, (dsh_sh_val)
-        ld  e, a
-        add a, a                ; *2
-        add a, e                ; *3
-        add a, a                ; *6 (ogni step: srl a; rr c; rr b = 6 B)
-        ld  e, a
-        ld  a, 42               ; 7 * 6
-        sub e
-        ld  (dsh_jp+1), a       ; offset in dsh_sh7 (0..42)
-        ld  (dsh_fjp+1), a      ; stesso offset per il fast path
+        call sh7_set
         ld  a, (pl_flip)
         or  a
         jr  nz, dsh_slow
@@ -816,13 +813,7 @@ dsh_frl:
         ld  a, b
         ld  b, 0
         jr  z, dsh_fwr          ; riga vuota (0,0): salta shift!
-dsh_fjp: jr dsh_fsh7
-dsh_fsh7:
-        rept 7
-        srl a
-        rr  c
-        rr  b
-        endm
+        call sh7_jp
 dsh_fwr:
         ex  de, hl              ; HL = VRAM addr, DE = sprite
         ld  (hl), a
@@ -885,13 +876,7 @@ dsh_rl: ex  af, af'
         ld  a, b
         ld  b, 0
         jr  z, dsh_wr           ; riga vuota (0,0): salta tutti gli shift!
-dsh_jp: jr  dsh_sh7             ; patchato: offset 0..42 (7..0 shift)
-dsh_sh7:
-        rept 7
-        srl a
-        rr  c
-        rr  b
-        endm
+        call sh7_jp
 dsh_wr: ex  de, hl              ; HL = VRAM addr, DE = sprite
         ld  (hl), a
         inc l

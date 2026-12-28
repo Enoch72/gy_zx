@@ -87,6 +87,7 @@ ts_loop:
 
 ts_step:
         call wait_vblank
+        call dsm_swap           ; alterna i 6 minipianeti a 2 colori su riga 13
         call update_points
         call show_fps
         ld  hl, ts_cnt
@@ -243,12 +244,11 @@ dsm_no_dash:
         pop af
         push af
         push de
-        ld  e, a
         add a, a
-        add a, e                ; * 3
+        add a, a                ; * 4 (primi 3 caratteri di pl_short)
         ld  e, a
         ld  d, 0
-        ld  hl, pl_abbr
+        ld  hl, pl_short
         add hl, de
         pop de
         ld  b, 3
@@ -267,18 +267,33 @@ dsm_ab: ld  a, (hl)
         ret
 dsm_row:        db 0
 
-; Alterna a 50 Hz i 6 minipianeti 8x8 della mappa solare su riga 18
-; (frame pari: primario, frame dispari: maschera interna + colore secondario)
+; Alterna a 50 Hz i 6 minipianeti 8x8 della mappa solare sulla riga (dsm_row)
+; Usata sia da solar_map_anim (riga 18) sia da title_screen (riga 13)
 dsm_swap:
+        ld  a, (dsm_row)
+        cp  18
+        ld  hl, $505A           ; riga 18: bitmap $5040, attr $5A40
+        ld  c, $43
+        jr  z, dsw_row
+        ld  hl, $4859           ; riga 13: bitmap $48A0, attr $59A0
+        ld  c, $A3
+dsw_row:
+        ld  a, h
+        ld  (dsw_bh+1), a
+        ld  a, l
+        ld  (dsw_ah+1), a
+        ld  a, c
+        add a, 30
+        ld  (dsw_end+1), a
         ld  a, (ticks)
         rrca
         ld  hl, planets_sm
         ld  ix, pl_attr
-        jr  nc, dsw_go
+        jr  nc, dsw_lp
         ld  hl, planets_sm2
         ld  ix, pl_attr2
-dsw_go: ld  c, $43              ; $40 | col (3, 8, 13, 18, 23, 28)
-dsw_lp: ld  d, $50              ; riga 18 bitmap ($5040 + col)
+dsw_lp:
+dsw_bh: ld  d, $50              ; bitmap hi (patchato: $50 riga 18, $48 riga 13)
         ld  e, c
         ld  b, 8
 dsw_r:  ld  a, (hl)
@@ -286,13 +301,14 @@ dsw_r:  ld  a, (hl)
         inc hl
         inc d
         djnz dsw_r
-        ld  d, $5A              ; riga 18 attr ($5A40 + col)
+dsw_ah: ld  d, $5A              ; attr hi (patchato: $5A riga 18, $59 riga 13)
         ld  a, (ix+0)
         ld  (de), a
         inc ix
         ld  a, c
         add a, 5
         ld  c, a
+dsw_end:
         cp  $43 + 30
         jr  nz, dsw_lp
         ret
