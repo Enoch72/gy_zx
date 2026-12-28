@@ -39,6 +39,16 @@ Two billion miles from Earth: fight your way from Neptune back home through Uran
   <img src="docs/img/planets.png" width="512" alt="All six planets: Neptune, Uranus, Saturn, Jupiter, Mars and Earth">
 </p>
 
+## Experimental `bicolour` release
+
+An experimental [**`bicolour`** prerelease (`v1.1.0-bicolour`)](https://github.com/Enoch72/gy_zx/releases/tag/v1.1.0-bicolour) (branch [`bicolour`](https://github.com/Enoch72/gy_zx/tree/bicolour)) is available with **50 Hz alternating two-color 8×8 mini-planets** on the title screen, solar map route, and center planet during the final warp.
+
+> **Note:** because it alternates two bitmaps/attributes every frame at 50 Hz, you need a **CRT monitor** or an emulator with **phosphor persistence / interlace blending** enabled to appreciate the effect (otherwise it will visibly flicker on sharp LCD panels).
+
+<p align="center">
+  <img src="docs/img/bicolour_planets.png" width="768" alt="Simulated 50 Hz interlaced bicolour 8x8 mini-planets">
+</p>
+
 ## How to play
 
 1. Open `build/zx_gyryss.tap` in a ZX Spectrum emulator such as [Fuse](https://fuse-emulator.sourceforge.net/): the game starts automatically.
